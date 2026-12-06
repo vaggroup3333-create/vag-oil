@@ -1,6 +1,8 @@
 import {apply, normalize} from './ledger';
 import type {State, Product} from './ledger';
 import {stockBalance} from './stock-sources';
+import {integrationState,sameIntegrationState,remainingAmount,diram,milli,integrationTerminalCodes,validateMutationOutcome} from './service-integration-state';
+import type {IntegrationState} from './service-integration-state';
 
 /** Disabled by default. This adapter never accepts a browser/director session. */
 export type ServiceIntegrationEnv = {
@@ -10,14 +12,20 @@ export type ServiceIntegrationEnv = {
   VAG_SERVICE_INTEGRATION_LEDGER_OWNER?: string;
   VAG_SERVICE_INTEGRATION_CUSTOMER_ID?: string;
   VAG_SERVICE_INTEGRATION_PRICE_TIER?: string;
+  VAG_SERVICE_INTEGRATION_PAYMENT_ACCOUNTS?: string;
 };
-type Config = {db:D1Database; ledgerId:string; customerId:string; tier:'retail'|'wholesale'; scope:string};
+type Config = {now:string;env:ServiceIntegrationEnv;db:D1Database; ledgerId:string; customerId:string; tier:'retail'|'wholesale'; scope:string};
 type Item = {product_id:string; quantity_milli:number; unit_price_diram:number};
 type Purchase = {operation_id:string; branch_id:'khujand'; order_id:string; items:Item[]};
 type ReceiptItem = Item & {name:string; article:string; unit:string; quantity_scale:1000|1; total_diram:number};
 type Receipt = {version:1; operation_id:string; branch_id:'khujand'; order_id:string; sale_id:string; sale_number:string; currency:'TJS'; amount_diram:number; paid_diram:0; debt_diram:number; items:ReceiptItem[]};
-type Rejection = {version:1; operation_id:string; branch_id:'khujand'; order_id:string; status:'rejected'; error:{code:string;message:string}};
-type Outcome = Receipt|Rejection;
+type MutationBase={operation_id:string;purchase_operation_id:string;branch_id:'khujand';order_id:string;expected_before:IntegrationState};
+type PaymentInput=MutationBase&{kind:'payment';amount_diram:number;payment_method:'cash'|'card'|'transfer';account_id:string;payment_date:string;note:string};
+type ReturnInput=MutationBase&{kind:'return';items:{product_id:string;quantity_milli:number}[];expected_amount_diram:number;return_date:string;reason:string};
+type MutationInput=PaymentInput|ReturnInput;
+type MutationReceipt={version:1;kind:'payment'|'return';operation_id:string;purchase_operation_id:string;branch_id:'khujand';order_id:string;sale_id:string;currency:'TJS';amount_diram:number;before:IntegrationState;after:IntegrationState;payment_id?:string;account_id?:string;payment_method?:'cash'|'card'|'transfer';payment_date?:string;note?:string;return_id?:string;refund_diram?:0;return_date?:string;reason?:string;items?:ReceiptItem[]};
+type Rejection = {version:1;kind?:'payment'|'return';purchase_operation_id?:string; operation_id:string; branch_id:'khujand'; order_id:string; status:'rejected'; error:{code:string;message:string}};
+type Outcome = Receipt|Rejection|MutationReceipt;
 type OperationRow = {ledger_id:string; operation_id:string; sale_id:string; payload_hash:string; scope:string; branch_id:string; order_id:string; customer_id:string; receipt_json:string};
 const BRANCH = 'khujand' as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,7 +34,7 @@ const MAX_ITEMS = 100;
 const MAX_PRICE = 99_999_999;
 const MAX_AMOUNT = 99_999_999;
 const MAX_QUANTITY = 1_000_000_000;
-const terminalRejections = new Set(['PRICE_CHANGED','INSUFFICIENT_STOCK','PRODUCT_NOT_FOUND','WHOLE_QUANTITY_REQUIRED','STOCK_SOURCE_AMBIGUOUS','STOCK_CONFLICT','AMOUNT_LIMIT']);
+const terminalRejections=integrationTerminalCodes;
 const responseHeaders = {'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff'};
 class ApiError extends Error {
   readonly status:number;
@@ -49,7 +57,7 @@ async function equalSecret(received:string,expected:string) {
   let difference=0;for(let i=0;i<a.length;i++) difference |= a.charCodeAt(i)^b.charCodeAt(i);
   return difference===0;
 }
-async function authorize(req:Request,env:ServiceIntegrationEnv):Promise<Config> {
+async function authorize(req:Request,env:ServiceIntegrationEnv,now:string):Promise<Config> {
   if(env.VAG_SERVICE_INTEGRATION_ENABLED!=='1') fail(404,'INTEGRATION_DISABLED','Подключение VAG Service выключено.');
   const expected=env.VAG_SERVICE_INTEGRATION_TOKEN||'';
   if(expected.length<32||expected.length>256||/\s/.test(expected)) fail(503,'INTEGRATION_NOT_CONFIGURED','Подключение VAG Service не настроено.');
@@ -61,7 +69,7 @@ async function authorize(req:Request,env:ServiceIntegrationEnv):Promise<Config> 
   if(!env.DB||!owner||owner.length>200||owner.trim()!==owner||/[\u0000-\u001f]/.test(owner)||!customerId||customerId.length>128||customerId.trim()!==customerId||/[\u0000-\u001f]/.test(customerId)||!['retail','wholesale'].includes(tier)) {
     fail(503,'INTEGRATION_NOT_CONFIGURED','Подключение VAG Service не настроено.');
   }
-  return {db:env.DB,ledgerId:owner+':live',customerId,tier:tier as 'retail'|'wholesale',scope:JSON.stringify(['vag-service-v1',BRANCH,customerId])};
+  return {now,env,db:env.DB,ledgerId:owner+':live',customerId,tier:tier as 'retail'|'wholesale',scope:JSON.stringify(['vag-service-v1',BRANCH,customerId])};
 }
 function branch(value:unknown) {
   if(value!==BRANCH) fail(403,'BRANCH_FORBIDDEN','Подключение доступно только филиалу Худжанд.');
@@ -152,18 +160,30 @@ function savedReceipt(row:OperationRow,c:Config,payloadHash?:string):Outcome {
   if(result.version!==1||result.branch_id!==BRANCH||result.order_id!==row.order_id||result.operation_id!==row.operation_id) fail(503,'INVALID_RECEIPT','Сохранённое подтверждение требует проверки.');
   if('status' in result&&result.status==='rejected') {
     if(row.sale_id!==''||!result.error||!terminalRejections.has(result.error.code)||typeof result.error.message!=='string') fail(503,'INVALID_RECEIPT','Сохранённое подтверждение требует проверки.');
+    if(result.kind&&(!['payment','return'].includes(result.kind)||typeof result.purchase_operation_id!=='string'||!UUID.test(result.purchase_operation_id)))fail(503,'INVALID_RECEIPT','Сохранённое подтверждение требует проверки.');
     return result;
+  }
+  if('kind' in result&&['payment','return'].includes(result.kind)){
+    validateMutationReceipt(result as MutationReceipt,row);return result;
   }
   const receipt=result as Receipt;
   if(receipt.sale_id!==row.sale_id||receipt.currency!=='TJS'||receipt.paid_diram!==0||!integer(receipt.amount_diram,0,MAX_AMOUNT)||receipt.debt_diram!==receipt.amount_diram||!Array.isArray(receipt.items)||receipt.items.reduce((sum,line)=>sum+line.total_diram,0)!==receipt.amount_diram) fail(503,'INVALID_RECEIPT','Сохранённое подтверждение требует проверки.');
   return result;
 }
 function postOutcome(outcome:Outcome){return json(outcome,'status' in outcome&&outcome.status==='rejected'?409:200);}
-async function recordRejection(c:Config,payload:Purchase,payloadHash:string,error:ApiError):Promise<Outcome> {
-  const outcome:Rejection={version:1,operation_id:payload.operation_id,branch_id:BRANCH,order_id:payload.order_id,status:'rejected',error:{code:error.code,message:error.message}};
+// The third statement runs inside the same D1 transaction. A silently ignored
+// receipt INSERT must abort our ledger write, not produce a false acknowledgement.
+// A failed CAS has no ledger row with this operation's new JSON/version.
+function receiptCompleteness(c:Config,id:string,payloadHash:string,data:string,version:number,receipt:string){
+ return c.db.prepare("SELECT CASE WHEN EXISTS (SELECT 1 FROM service_integration_operations WHERE operation_id=? AND ledger_id=? AND payload_hash=? AND scope=? AND receipt_json=?) THEN 1 ELSE json('missing-service-integration-receipt') END AS complete FROM ledgers WHERE id=? AND version=? AND data=?").bind(id,c.ledgerId,payloadHash,c.scope,receipt,c.ledgerId,version,data);
+}
+async function recordRejection(c:Config,payload:Purchase|MutationInput,payloadHash:string,error:ApiError):Promise<Outcome> {
+  const outcome:Rejection={version:1,...('kind' in payload?{kind:payload.kind,purchase_operation_id:payload.purchase_operation_id}:{}),operation_id:payload.operation_id,branch_id:BRANCH,order_id:payload.order_id,status:'rejected',error:{code:error.code,message:error.message}};
   try {
-    await c.db.prepare('INSERT INTO service_integration_operations (ledger_id,operation_id,payload_hash,scope,branch_id,order_id,customer_id,sale_id,receipt_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(c.ledgerId,payload.operation_id,payloadHash,c.scope,BRANCH,payload.order_id,c.customerId,'',JSON.stringify(outcome),new Date().toISOString()).run();
-    return outcome;
+    await c.db.prepare('INSERT INTO service_integration_operations (ledger_id,operation_id,payload_hash,scope,branch_id,order_id,customer_id,sale_id,receipt_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(c.ledgerId,payload.operation_id,payloadHash,c.scope,BRANCH,payload.order_id,c.customerId,'',JSON.stringify(outcome),c.now).run();
+    const stored=await operation(c,payload.operation_id);
+    if(!stored)fail(503,'OUTCOME_NOT_DURABLE','Подтверждение результата не сохранилось. Повторите проверку по тому же номеру операции.');
+    return savedReceipt(stored,c,payloadHash);
   } catch(failure) {
     const saved=await operation(c,payload.operation_id);
     if(saved)return savedReceipt(saved,c,payloadHash);
@@ -198,12 +218,12 @@ async function purchase(req:Request,c:Config) {
     const existing=await operation(c,payload.operation_id);
     if(existing) return postOutcome(savedReceipt(existing,c,payloadHash));
     const row=await readLedger(c);
-    if(row.data.entries.some(e=>e.id===payload.operation_id)) {
+    if(row.data.entries.some(e=>e.id===payload.operation_id)||row.data.payments.some(p=>p.id===payload.operation_id)) {
       const recorded=await operation(c,payload.operation_id);
       if(recorded) return postOutcome(savedReceipt(recorded,c,payloadHash));
       fail(409,'SALE_ID_CONFLICT','Номер операции уже занят документом VAG Oil.');
     }
-    const {lines,total}=receiptLines(payload,row.data,c),now=new Date().toISOString();
+    const {lines,total}=receiptLines(payload,row.data,c),now=c.now;
     let data:State;
     try {
       data=apply(row.data,{type:'sale',partyId:c.customerId,walkIn:false,allowDraftStock:false,lines:lines.map(l=>({id:l.product_id,qty:l.quantity_milli/1000,price:l.unit_price_diram/100,discount:0})),discountMode:'amount',discountValue:0,paid:0,received:0,paymentMethod:'debt',note:'VAG Service · Худжанд · заказ '+payload.order_id+' · операция '+payload.operation_id},{id:payload.operation_id,now,role:'administrator',actor:'service-integration:khujand',saleRounding:'per_line',serviceIntegration:{provider:'vag-service',operationId:payload.operation_id,branchId:BRANCH,orderId:payload.order_id}});
@@ -214,7 +234,8 @@ async function purchase(req:Request,c:Config) {
     try {
       const result=await c.db.batch([
         c.db.prepare('UPDATE ledgers SET data=?,version=version+1 WHERE id=? AND version=?').bind(JSON.stringify(data),c.ledgerId,row.version),
-        c.db.prepare('INSERT INTO service_integration_operations (ledger_id,operation_id,payload_hash,scope,branch_id,order_id,customer_id,sale_id,receipt_json,created_at) SELECT ?,?,?,?,?,?,?,?,?,? WHERE changes()=1').bind(c.ledgerId,payload.operation_id,payloadHash,c.scope,BRANCH,payload.order_id,c.customerId,sale.id,JSON.stringify(receipt),now)
+        c.db.prepare('INSERT INTO service_integration_operations (ledger_id,operation_id,payload_hash,scope,branch_id,order_id,customer_id,sale_id,receipt_json,created_at) SELECT ?,?,?,?,?,?,?,?,?,? WHERE changes()=1').bind(c.ledgerId,payload.operation_id,payloadHash,c.scope,BRANCH,payload.order_id,c.customerId,sale.id,JSON.stringify(receipt),now),
+        receiptCompleteness(c,payload.operation_id,payloadHash,JSON.stringify(data),row.version+1,JSON.stringify(receipt))
       ]);
       if(result[0].meta.changes) return json(receipt,201);
     } catch(error) {
@@ -236,15 +257,135 @@ async function purchase(req:Request,c:Config) {
   }
 }
 
-export async function serviceIntegration(req:Request,env:ServiceIntegrationEnv):Promise<Response> {
+function parseExpected(raw:unknown):IntegrationState {
+ if(!object(raw))fail(400,'INVALID_EXPECTED_STATE','Нужно подтверждённое состояние закупки.');
+ exactKeys(raw,['head_operation_id','purchase_total_diram','paid_diram','returned_diram','debt_diram','remaining']);
+ const head_operation_id=uuid(raw.head_operation_id,'INVALID_EXPECTED_STATE');
+ for(const key of ['purchase_total_diram','paid_diram','returned_diram','debt_diram'])if(!integer(raw[key],0,MAX_AMOUNT))fail(400,'INVALID_EXPECTED_STATE','Некорректные суммы ожидаемого состояния.');
+ if(raw.purchase_total_diram!==(raw.paid_diram as number)+(raw.returned_diram as number)+(raw.debt_diram as number)||!Array.isArray(raw.remaining)||!raw.remaining.length||raw.remaining.length>MAX_ITEMS)fail(400,'INVALID_EXPECTED_STATE','Некорректное ожидаемое состояние.');
+ const seen=new Set<string>();
+ const remaining=raw.remaining.map(line=>{
+  if(!object(line))fail(400,'INVALID_EXPECTED_STATE','Некорректная строка ожидаемого остатка.');exactKeys(line,['product_id','quantity_milli']);
+  if(typeof line.product_id!=='string'||!line.product_id||line.product_id.length>128||line.product_id.trim()!==line.product_id||/[\u0000-\u001f]/.test(line.product_id)||seen.has(line.product_id)||!integer(line.quantity_milli,0,MAX_QUANTITY))fail(400,'INVALID_EXPECTED_STATE','Некорректная строка ожидаемого остатка.');
+  seen.add(line.product_id);return {product_id:line.product_id,quantity_milli:line.quantity_milli};
+ }).sort((a,b)=>a.product_id<b.product_id?-1:a.product_id>b.product_id?1:0);
+ return {head_operation_id,purchase_total_diram:raw.purchase_total_diram as number,paid_diram:raw.paid_diram as number,returned_diram:raw.returned_diram as number,debt_diram:raw.debt_diram as number,remaining};
+}
+function textField(value:unknown,min:number,max:number,code:string){if(typeof value!=='string'||value.length>max||value.trim().length<min||/[\u0000-\u001f]/.test(value))fail(400,code,'Проверьте примечание, причину или кассу.');return value.trim();}
+function dateField(value:unknown){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value)fail(400,'INVALID_DATE','Укажите правильную дату операции.');return value;}
+function parseMutation(raw:unknown,kind:'payment'|'return'):MutationInput {
+ if(!object(raw))fail(400,'INVALID_PAYLOAD','Проверьте запрос операции.');
+ const common=['operation_id','purchase_operation_id','branch_id','order_id','expected_before'];
+ exactKeys(raw,[...common,...(kind==='payment'?['amount_diram','payment_method','account_id','payment_date','note']:['items','expected_amount_diram','return_date','reason'])]);branch(raw.branch_id);
+ const base={operation_id:uuid(raw.operation_id,'INVALID_OPERATION_ID'),purchase_operation_id:uuid(raw.purchase_operation_id,'INVALID_PURCHASE_ID'),branch_id:BRANCH,order_id:uuid(raw.order_id,'INVALID_ORDER_ID'),expected_before:parseExpected(raw.expected_before)};
+ if(base.operation_id===base.purchase_operation_id)fail(400,'INVALID_OPERATION_ID','Для новой операции нужен отдельный UUID.');
+ if(kind==='payment'){
+  if(!integer(raw.amount_diram,1,MAX_AMOUNT))fail(400,'INVALID_AMOUNT','Сумму оплаты укажите целым числом дирам больше нуля.');
+  if(!['cash','card','transfer'].includes(String(raw.payment_method)))fail(400,'INVALID_PAYMENT_METHOD','Выберите способ оплаты.');
+  return {...base,kind,amount_diram:raw.amount_diram,payment_method:raw.payment_method as PaymentInput['payment_method'],account_id:textField(raw.account_id,1,128,'INVALID_ACCOUNT'),payment_date:dateField(raw.payment_date),note:textField(raw.note,0,500,'INVALID_NOTE')};
+ }
+ if(!Array.isArray(raw.items)||!raw.items.length||raw.items.length>MAX_ITEMS||!integer(raw.expected_amount_diram,0,MAX_AMOUNT))fail(400,'INVALID_ITEMS','Проверьте товары и сумму возврата.');
+ const seen=new Set<string>(),items=raw.items.map(line=>{
+  if(!object(line))fail(400,'INVALID_ITEMS','Проверьте строки возврата.');exactKeys(line,['product_id','quantity_milli']);
+  const product_id=textField(line.product_id,1,128,'INVALID_PRODUCT_ID');if(seen.has(product_id)||!integer(line.quantity_milli,1,MAX_QUANTITY))fail(400,'INVALID_QUANTITY','Проверьте количество и повторяющиеся строки возврата.');
+  seen.add(product_id);return {product_id,quantity_milli:line.quantity_milli};
+ }).sort((a,b)=>a.product_id<b.product_id?-1:a.product_id>b.product_id?1:0);
+ return {...base,kind,items,expected_amount_diram:raw.expected_amount_diram,return_date:dateField(raw.return_date),reason:textField(raw.reason,1,500,'INVALID_REASON')};
+}
+function validateMutationReceipt(receipt:MutationReceipt,row:OperationRow){
+ try{validateMutationOutcome(receipt);if(receipt.sale_id!==row.sale_id)throw Error('Sale binding mismatch');}
+ catch{fail(503,'INVALID_RECEIPT','Сохранённое подтверждение требует проверки.');}
+}
+function allowedAccounts(c:Config){
+ let value:unknown;try{value=!c.env.VAG_SERVICE_INTEGRATION_PAYMENT_ACCOUNTS?['cash']:JSON.parse(c.env.VAG_SERVICE_INTEGRATION_PAYMENT_ACCOUNTS);}catch{fail(503,'PAYMENT_ACCOUNTS_NOT_CONFIGURED','Разрешённые кассы Oil требуют настройки.');}
+ if(!Array.isArray(value)||value.length>30||value.some(id=>typeof id!=='string'||!id||id.length>128||id.trim()!==id||/[\u0000-\u001f]/.test(id))||new Set(value).size!==value.length)fail(503,'PAYMENT_ACCOUNTS_NOT_CONFIGURED','Разрешённые кассы Oil требуют настройки.');
+ return value as string[];
+}
+async function paymentAccounts(url:URL,c:Config){branch(singleQuery(url,'branch_id',true));const allowed=allowedAccounts(c),row=await readLedger(c);return json({version:1,accounts:row.data.accounts.filter(a=>allowed.includes(a.id)).map(a=>({id:a.id,name:a.name}))});}
+async function boundPurchase(c:Config,id:string){
+ const operationRow=await operation(c,id);if(!operationRow)fail(503,'PURCHASE_NOT_CONFIRMED','Подтверждение исходной закупки не найдено. Сначала проверьте закупку.');
+ const outcome=savedReceipt(operationRow,c);if('status' in outcome||'kind' in outcome||outcome.sale_id!==id)fail(409,'PURCHASE_NOT_COMMITTED','Исходная закупка не проведена.');
+ const row=await readLedger(c),sale=row.data.entries.find(e=>e.id===id);
+ if(!sale||sale.partyId!==c.customerId||sale.serviceIntegration?.orderId!==outcome.order_id||sale.serviceIntegration.branchId!==BRANCH||diram(sale.total)!==outcome.amount_diram||sale.lines.length!==outcome.items.length||outcome.items.some(l=>{const native=sale.lines.find(v=>v.id===l.product_id);return !native||milli(native.qty)!==l.quantity_milli||diram(native.price)!==l.unit_price_diram||native.saleTotalDiram!==l.total_diram;}))fail(503,'PURCHASE_STATE_INVALID','Связанная закупка требует проверки.');
+ const state=integrationState(row.data,sale);
+ if(state.head_operation_id===id){if(state.paid_diram!==0||state.returned_diram!==0||state.remaining.some(l=>l.quantity_milli!==outcome.items.find(v=>v.product_id===l.product_id)?.quantity_milli))fail(503,'PURCHASE_STATE_INVALID','История связанной закупки требует проверки.');}
+ else{
+  const headRow=await operation(c,state.head_operation_id);if(!headRow)fail(503,'PURCHASE_STATE_INVALID','В истории связанной закупки отсутствует подтверждение.');
+  const head=savedReceipt(headRow,c);if(!('kind' in head)||'status' in head||head.purchase_operation_id!==id||head.order_id!==outcome.order_id||!sameIntegrationState(head.after,state))fail(503,'PURCHASE_STATE_INVALID','История связанной закупки требует проверки.');
+ }
+ return {...row,sale,state,receipt:outcome};
+}
+async function purchaseStatus(url:URL,id:string,c:Config){
+ branch(singleQuery(url,'branch_id',true));const purchaseId=uuid(id,'INVALID_PURCHASE_ID'),bound=await boundPurchase(c,purchaseId);
+ return json({version:1,kind:'purchase_state',branch_id:BRANCH,order_id:bound.receipt.order_id,purchase_operation_id:purchaseId,sale_id:purchaseId,currency:'TJS',state:bound.state,items:bound.receipt.items.map(line=>({...line,remaining_quantity_milli:bound.state.remaining.find(l=>l.product_id===line.product_id)!.quantity_milli}))});
+}
+function businessDay(value:string){return new Date(Date.parse(value)+5*3600000).toISOString().slice(0,10);}
+async function mutatePurchase(req:Request,c:Config,kind:'payment'|'return'){
+ const payload=parseMutation(await readJson(req),kind),payloadHash=await hash(JSON.stringify(payload));
+ try{
+  for(let attempt=0;attempt<5;attempt++){
+   const existing=await operation(c,payload.operation_id);if(existing)return postOutcome(savedReceipt(existing,c,payloadHash));
+   const bound=await boundPurchase(c,payload.purchase_operation_id),before=bound.state;
+   if(payload.order_id!==bound.receipt.order_id)fail(409,'OPERATION_SCOPE_CONFLICT','Заказ не соответствует исходной закупке.');
+   if(bound.data.entries.some(e=>e.id===payload.operation_id)||bound.data.payments.some(p=>p.id===payload.operation_id)){
+    const recorded=await operation(c,payload.operation_id);if(recorded)return postOutcome(savedReceipt(recorded,c,payloadHash));
+    fail(409,'OPERATION_ID_CONFLICT','Номер операции уже занят документом или оплатой Oil.');
+   }
+
+   if(!sameIntegrationState(before,payload.expected_before))fail(409,'PURCHASE_STATE_CHANGED','Состояние закупки изменилось. Обновите данные и проверьте действие.');
+   const date=payload.kind==='payment'?payload.payment_date:payload.return_date;
+   if(date<businessDay(bound.sale.date)||date>businessDay(c.now))fail(409,'DATE_OUT_OF_RANGE','Дата должна быть не раньше закупки и не позже текущего дня.');
+   let amount:number,items:ReceiptItem[]|undefined,action:Record<string,unknown>;
+   if(payload.kind==='payment'){
+    if(!allowedAccounts(c).includes(payload.account_id)||!bound.data.accounts.some(a=>a.id===payload.account_id))fail(503,'PAYMENT_ACCOUNT_UNAVAILABLE','Касса не разрешена или не найдена в Oil. Проверьте настройку подключения.');
+    if(payload.payment_method==='cash'?payload.account_id!=='cash':payload.account_id==='cash')fail(400,'PAYMENT_ACCOUNT_METHOD_MISMATCH','Способ оплаты не соответствует выбранной кассе.');
+    if(payload.amount_diram>before.debt_diram)fail(409,'PAYMENT_EXCEEDS_DEBT','Оплата больше текущего долга по закупке.');
+    amount=payload.amount_diram;action={type:'payment',target:bound.sale.id,amount:amount/100,account:payload.account_id,date,note:payload.note};
+   }else{
+    items=payload.items.map(line=>{
+     const original=bound.receipt.items.find(l=>l.product_id===line.product_id),left=before.remaining.find(l=>l.product_id===line.product_id);
+     if(!original||!left)fail(409,'RETURN_PRODUCT_NOT_FOUND','В исходной закупке нет указанного товара.');
+     if(line.quantity_milli>left.quantity_milli)fail(409,'RETURN_EXCEEDS_REMAINING','Возврат больше оставшегося количества по закупке.');
+     if(original.quantity_scale===1&&line.quantity_milli%1000!==0)fail(409,'WHOLE_QUANTITY_REQUIRED','Штучный товар можно вернуть только целиком.');
+     return {...original,quantity_milli:line.quantity_milli,total_diram:remainingAmount(left.quantity_milli,original.unit_price_diram)-remainingAmount(left.quantity_milli-line.quantity_milli,original.unit_price_diram)};
+    });amount=items.reduce((sum,line)=>sum+line.total_diram,0);
+    if(amount!==payload.expected_amount_diram)fail(409,'RETURN_AMOUNT_CHANGED','Сумма возврата не совпадает с подтверждённой суммой.');
+    if(amount>before.debt_diram)fail(409,'RETURN_EXCEEDS_DEBT','Возврат затрагивает уже оплаченную сумму. Для возврата денег нужен отдельный сценарий.');
+    action={type:'return',target:bound.sale.id,lines:items.map(line=>({id:line.product_id,qty:line.quantity_milli/1000,returnSealed:false})),date,note:payload.reason};
+   }
+   let data:State;try{data=apply(bound.data,action,{id:payload.operation_id,now:c.now,role:'director',actor:'service-integration:khujand',integrationMutation:{kind,operationId:payload.operation_id,purchaseOperationId:payload.purchase_operation_id,branchId:BRANCH,orderId:payload.order_id}});}catch{fail(409,'STOCK_CONFLICT','Операцию нельзя провести по текущим данным Oil. Обновите состояние закупки.');}
+   const after=integrationState(data,data.entries.find(e=>e.id===bound.sale.id)!);
+   const receipt:MutationReceipt={version:1,kind,operation_id:payload.operation_id,purchase_operation_id:payload.purchase_operation_id,branch_id:BRANCH,order_id:payload.order_id,sale_id:bound.sale.id,currency:'TJS',amount_diram:amount,before,after,...(payload.kind==='payment'?{payment_id:payload.operation_id,account_id:payload.account_id,payment_method:payload.payment_method,payment_date:payload.payment_date,note:payload.note}:{return_id:payload.operation_id,refund_diram:0 as const,return_date:payload.return_date,reason:payload.reason,items})};
+   validateMutationReceipt(receipt,{ledger_id:c.ledgerId,operation_id:payload.operation_id,sale_id:bound.sale.id,payload_hash:payloadHash,scope:c.scope,branch_id:BRANCH,order_id:payload.order_id,customer_id:c.customerId,receipt_json:''});
+   try{
+    const results=await c.db.batch([
+     c.db.prepare('UPDATE ledgers SET data=?,version=version+1 WHERE id=? AND version=?').bind(JSON.stringify(data),c.ledgerId,bound.version),
+     c.db.prepare('INSERT INTO service_integration_operations (ledger_id,operation_id,payload_hash,scope,branch_id,order_id,customer_id,sale_id,receipt_json,created_at) SELECT ?,?,?,?,?,?,?,?,?,? WHERE changes()=1').bind(c.ledgerId,payload.operation_id,payloadHash,c.scope,BRANCH,payload.order_id,c.customerId,bound.sale.id,JSON.stringify(receipt),c.now),
+     receiptCompleteness(c,payload.operation_id,payloadHash,JSON.stringify(data),bound.version+1,JSON.stringify(receipt))
+    ]);if(results[0].meta.changes)return json(receipt,201);
+   }catch(error){const saved=await operation(c,payload.operation_id);if(saved)return postOutcome(savedReceipt(saved,c,payloadHash));throw error;}
+  }
+  fail(409,'LEDGER_BUSY','Учёт занят. Повторите запрос с тем же номером операции.');
+ }catch(error){
+  if(error instanceof ApiError&&error.status>=400&&error.status<500){const saved=await operation(c,payload.operation_id);if(saved)return postOutcome(savedReceipt(saved,c,payloadHash));if(terminalRejections.has(error.code))return postOutcome(await recordRejection(c,payload,payloadHash,error));}
+  throw error;
+ }
+}
+
+export async function serviceIntegration(req:Request,env:ServiceIntegrationEnv,runtime:{now?:string}={}):Promise<Response> {
   try {
-    const c=await authorize(req,env),url=new URL(req.url);
+    const now=runtime.now||new Date().toISOString();if(!Number.isFinite(Date.parse(now)))fail(503,'INVALID_CLOCK','Время сервера требует проверки.');
+    const c=await authorize(req,env,now),url=new URL(req.url);
     const match=/^(?:\/vag-oil)?\/api\/service-integration(\/.*)?$/.exec(url.pathname),path=match?.[1]||'';
     if(!match) fail(404,'ENDPOINT_NOT_FOUND','Метод подключения не найден.');
     if(req.method==='GET'&&path==='/catalog') return await catalogue(url,c);
     if(req.method==='GET'&&/^\/operations\/[^/]+$/.test(path)) return await operationStatus(url,path.slice('/operations/'.length),c);
     if(req.method==='POST'&&path==='/purchases') return await purchase(req,c);
-    if(['/catalog','/purchases'].includes(path)||path.startsWith('/operations/')) fail(405,'METHOD_NOT_ALLOWED','Метод запроса не поддерживается.');
+    if(req.method==='GET'&&path==='/payment-accounts')return await paymentAccounts(url,c);
+    if(req.method==='GET'&&/^\/purchases\/[^/]+$/.test(path))return await purchaseStatus(url,path.slice('/purchases/'.length),c);
+    if(req.method==='POST'&&path==='/payments')return await mutatePurchase(req,c,'payment');
+    if(req.method==='POST'&&path==='/returns')return await mutatePurchase(req,c,'return');
+    if(['/catalog','/purchases','/payments','/returns','/payment-accounts'].includes(path)||path.startsWith('/operations/')||path.startsWith('/purchases/')) fail(405,'METHOD_NOT_ALLOWED','Метод запроса не поддерживается.');
     fail(404,'ENDPOINT_NOT_FOUND','Метод подключения не найден.');
   } catch(error) {return errorResponse(error);}
 }

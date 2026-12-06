@@ -162,6 +162,14 @@ test('receipt insert failure rolls back stock, sale, debt and version atomically
     assert.equal((await buy(env)).status,201);assert.equal(snapshot(db).data.products.find(p=>p.id==='oil').qty,5.5);assert.equal(operationCount(db),1);
   }finally{db.close();}
 });
+test('a silently ignored receipt INSERT aborts the purchase batch instead of acknowledging a sale',async()=>{
+  const {db,env}=fixture();try{
+    db.sql.exec("CREATE TRIGGER ignore_receipt BEFORE INSERT ON service_integration_operations BEGIN SELECT RAISE(IGNORE); END");
+    const before=snapshot(db),result=await buy(env);
+    assert.equal(result.status,503);assert.deepEqual(snapshot(db),before);assert.equal(operationCount(db),0);
+    db.sql.exec('DROP TRIGGER ignore_receipt');assert.equal((await buy(env)).status,201);assert.equal(operationCount(db),1);
+  }finally{db.close();}
+});
 test('two concurrent requests with same operation return one stored receipt',async()=>{
   const {db,env}=fixture();try{const results=await Promise.all([buy(env),buy(env)]);
     assert.deepEqual(results.map(r=>r.status).sort(),[200,201]);assert.deepEqual(results[0].body,results[1].body);
@@ -245,6 +253,8 @@ test('per-line dirams persist into reports, partial returns and full debt revers
   }
   const native=apply(state,{type:'sale',partyId:'service-client',lines:items.map(l=>({id:l.product_id,qty:l.quantity_milli/1000,price:l.unit_price_diram/100})),paid:0,received:0,paymentMethod:'debt'},{id:'native-sale'});
   assert.equal(native.entries.find(e=>e.id==='native-sale').total,1.03);assert.equal(native.entries.find(e=>e.id==='native-sale').moneyRounding,undefined);
+  const legacy={id:'legacy-native',type:'sale',status:'posted',total:1.23,cost:0,discount:0,service:0,lines:[{id:'oil',qty:1.2345,price:1,cost:0}]};
+  assert.equal(returnQuote(state,legacy,[{id:'oil',qty:0.5}]).total,0.5,'ordinary historical quantities keep their existing precision rules');
   const {db,env}=fixture(state);try{
     const result=await buy(env,body({items}));assert.equal(result.status,201);assert.equal(result.body.amount_diram,104);assert.deepEqual(result.body.items.map(l=>l.total_diram),[1,1,1,1,100]);
     let next=snapshot(db).data;const sale=next.entries.find(e=>e.id===OP);assert.equal(sale.moneyRounding,'per_line');assert.equal(sale.total,1.04);

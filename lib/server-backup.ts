@@ -1,3 +1,4 @@
+import {integrationState,sameIntegrationState,validateMutationOutcome,integrationTerminalCodes,diram,milli,remainingAmount} from './service-integration-state';
 // Server only. Backups never write to the live ledger or original photos.
 export type BackupEnv={DB?:D1Database,BUCKET?:R2Bucket,POS_LEDGER_OWNER?:string};
 type LedgerRow={id:string,data:string,version:number};
@@ -18,31 +19,51 @@ export function validateSnapshot(value:BackupManifest,owner:string){
 function validateIntegrationOperations(value:BackupManifest,owner:string){
  const records=value.serviceIntegrationOperations;
  if(records!==undefined&&!Array.isArray(records))throw Error('Повреждён реестр операций VAG Service');
- const entries=new Map(value.ledgers.map(row=>[row.id,JSON.parse(row.data).entries as any[]]));
- const seen=new Set<string>(),committed=new Set<string>();
+ const states=new Map(value.ledgers.map(row=>[row.id,JSON.parse(row.data)]));
+ const seen=new Set<string>(),committed=new Set<string>(),purchases=new Map<string,any>(),mutations=new Map<string,any>(),rejections:any[]=[];
  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
- const rejectCodes=new Set(['PRICE_CHANGED','INSUFFICIENT_STOCK','PRODUCT_NOT_FOUND','WHOLE_QUANTITY_REQUIRED','STOCK_SOURCE_AMBIGUOUS','STOCK_CONFLICT','AMOUNT_LIMIT']);
+ const localDay=(date:string)=>new Date(Date.parse(date)+5*3600000).toISOString().slice(0,10);
  for(const row of records||[]){
   const id=row.operation_id,customer=row.customer_id,order=row.order_id;
   if(row.ledger_id!==owner+':live'||typeof id!=='string'||!uuid.test(id)||seen.has(id)||typeof order!=='string'||!uuid.test(order)||row.branch_id!=='khujand'||typeof customer!=='string'||!customer||customer.length>128||customer.trim()!==customer||/[\u0000-\u001f]/.test(customer)||typeof row.payload_hash!=='string'||!/^[0-9a-f]{64}$/.test(row.payload_hash)||row.scope!==JSON.stringify(['vag-service-v1','khujand',customer])||typeof row.created_at!=='string'||!Number.isFinite(Date.parse(row.created_at))||typeof row.receipt_json!=='string')throw Error('Повреждена область операции VAG Service');
-  seen.add(id);const receipt=JSON.parse(row.receipt_json);
-  if(receipt.version!==1||receipt.operation_id!==id||receipt.order_id!==order||receipt.branch_id!=='khujand')throw Error('Подтверждение VAG Service не соответствует операции');
-  const source=entries.get(String(row.ledger_id))?.find(e=>e.id===id);
+  seen.add(id);const receipt=JSON.parse(row.receipt_json),state=states.get(String(row.ledger_id));
+  if(!state||receipt.version!==1||receipt.operation_id!==id||receipt.order_id!==order||receipt.branch_id!=='khujand')throw Error('Подтверждение VAG Service не соответствует операции');
+  const source=state.entries.find((e:any)=>e.id===id);
   if(receipt.status==='rejected'){
-   if(row.sale_id!==''||source||!receipt.error||!rejectCodes.has(receipt.error.code)||typeof receipt.error.message!=='string')throw Error('Повреждено подтверждение отказа VAG Service');
-   continue;
+   if(row.sale_id!==''||source||(state.payments||[]).some((p:any)=>p.id===id)||!receipt.error||!integrationTerminalCodes.has(receipt.error.code)||typeof receipt.error.message!=='string'||receipt.kind&&!['payment','return'].includes(receipt.kind)||Boolean(receipt.kind)!==Boolean(receipt.purchase_operation_id)||receipt.kind&&!uuid.test(receipt.purchase_operation_id))throw Error('Повреждено подтверждение отказа VAG Service');
+   rejections.push({row,receipt});continue;
   }
+  if(receipt.kind){validateMutationOutcome(receipt);if(row.sale_id!==receipt.purchase_operation_id)throw Error('Неверная связь изменения закупки');mutations.set(id,{row,receipt});continue;}
   if(row.sale_id!==id||receipt.sale_id!==id||receipt.currency!=='TJS'||receipt.paid_diram!==0||!Number.isSafeInteger(receipt.amount_diram)||receipt.amount_diram<0||receipt.debt_diram!==receipt.amount_diram||!Array.isArray(receipt.items)||!receipt.items.length||receipt.items.reduce((sum:number,line:any)=>sum+line.total_diram,0)!==receipt.amount_diram)throw Error('Повреждены суммы подтверждения VAG Service');
-  if(!source||source.type!=='sale'||source.status!=='posted'||source.moneyRounding!=='per_line'||source.serviceIntegration?.provider!=='vag-service'||source.serviceIntegration.operationId!==id||source.serviceIntegration.branchId!=='khujand'||source.serviceIntegration.orderId!==order||source.partyId!==customer||source.number!==receipt.sale_number||Math.round(source.total*100)!==receipt.amount_diram||source.paid!==0||source.credit!==0||source.lines.length!==receipt.items.length)throw Error('Продажа VAG Service не соответствует подтверждению');
+  if(!source||source.type!=='sale'||source.status!=='posted'||source.moneyRounding!=='per_line'||source.serviceIntegration?.provider!=='vag-service'||source.serviceIntegration.operationId!==id||source.serviceIntegration.branchId!=='khujand'||source.serviceIntegration.orderId!==order||source.partyId!==customer||source.number!==receipt.sale_number||diram(source.total)!==receipt.amount_diram||source.initialPaid!==0||source.paymentMethod!=='debt'||source.lines.length!==receipt.items.length)throw Error('Продажа VAG Service не соответствует подтверждению');
   const products=new Set<string>();
-  for(const line of receipt.items){
-   const item=source.lines.find((l:any)=>l.id===line.product_id);
-   if(!item||products.has(line.product_id)||![1,1000].includes(line.quantity_scale)||!Number.isSafeInteger(line.quantity_milli)||line.quantity_milli<=0||line.quantity_scale===1&&line.quantity_milli%1000!==0||!Number.isSafeInteger(line.unit_price_diram)||line.unit_price_diram<0||!Number.isSafeInteger(line.total_diram)||line.total_diram<0||Math.round(item.qty*1000)!==line.quantity_milli||Math.round(item.price*100)!==line.unit_price_diram||item.saleTotalDiram!==line.total_diram||Number((BigInt(line.quantity_milli)*BigInt(line.unit_price_diram)+BigInt(500))/BigInt(1000))!==line.total_diram)throw Error('Строки VAG Service не соответствуют подтверждению');
-   products.add(line.product_id);
-  }
-  committed.add(id);
+  for(const line of receipt.items){const item=source.lines.find((l:any)=>l.id===line.product_id);if(!item||products.has(line.product_id)||![1,1000].includes(line.quantity_scale)||!Number.isSafeInteger(line.quantity_milli)||line.quantity_milli<=0||line.quantity_scale===1&&line.quantity_milli%1000!==0||!Number.isSafeInteger(line.unit_price_diram)||line.unit_price_diram<0||!Number.isSafeInteger(line.total_diram)||line.total_diram<0||milli(item.qty)!==line.quantity_milli||diram(item.price)!==line.unit_price_diram||item.saleTotalDiram!==line.total_diram||remainingAmount(line.quantity_milli,line.unit_price_diram)!==line.total_diram)throw Error('Строки VAG Service не соответствуют подтверждению');products.add(line.product_id);}
+  purchases.set(id,{row,receipt,source,state});committed.add(id);
  }
- for(const list of entries.values())for(const entry of list)if(entry.serviceIntegration?.provider==='vag-service'&&!committed.has(entry.id))throw Error('В копии отсутствует подтверждение связанной продажи VAG Service');
+ const parentOf=(item:any)=>{const parent=purchases.get(item.receipt.purchase_operation_id);if(!parent||parent.row.ledger_id!==item.row.ledger_id||parent.row.customer_id!==item.row.customer_id||parent.row.order_id!==item.row.order_id)throw Error('Отсутствует исходная закупка операции VAG Service');return parent;};
+ for(const item of rejections)if(item.receipt.kind)parentOf(item);
+ for(const item of mutations.values()){
+  const parent=parentOf(item),r=item.receipt,state=parent.state,id=r.operation_id;
+  if(r.kind==='payment'){
+   const payment=(state.payments||[]).find((p:any)=>p.id===id);
+   if(!payment||payment.operationId!==id||payment.kind!=='receipt'||payment.target!==r.purchase_operation_id||payment.account!==r.account_id||payment.note!==r.note||diram(payment.amount)!==r.amount_diram||localDay(payment.date)!==r.payment_date||payment.serviceIntegration?.provider!=='vag-service'||payment.serviceIntegration.operationId!==id||payment.serviceIntegration.purchaseOperationId!==r.purchase_operation_id||payment.serviceIntegration.orderId!==r.order_id||payment.serviceIntegration.branchId!=='khujand'||payment.cancelledAt||payment.reversalId)throw Error('Оплата VAG Service не соответствует подтверждению');
+  }else{
+   const returned=state.entries.find((e:any)=>e.id===id);
+   if(!returned||returned.type!=='sale_return'||returned.status!=='posted'||returned.target!==r.purchase_operation_id||returned.partyId!==item.row.customer_id||returned.note!==r.reason||returned.cancelledAt||returned.refund!==0||returned.paid!==0||diram(returned.total)!==r.amount_diram||localDay(returned.date)!==r.return_date||returned.serviceIntegration?.provider!=='vag-service'||returned.serviceIntegration.operationId!==id||returned.serviceIntegration.purchaseOperationId!==r.purchase_operation_id||returned.serviceIntegration.orderId!==r.order_id||returned.serviceIntegration.branchId!=='khujand'||returned.lines.length!==r.items.length)throw Error('Возврат VAG Service не соответствует подтверждению');
+   for(const line of r.items){const native=returned.lines.find((l:any)=>l.id===line.product_id),original=parent.receipt.items.find((l:any)=>l.product_id===line.product_id);if(!native||!original||milli(native.qty)!==line.quantity_milli||native.returnTotalDiram!==line.total_diram||line.unit_price_diram!==original.unit_price_diram||line.quantity_scale!==original.quantity_scale)throw Error('Строка возврата VAG Service не соответствует подтверждению');}
+   committed.add(id);
+  }
+ }
+ for(const [id,parent] of purchases){
+  let expected={head_operation_id:id,purchase_total_diram:parent.receipt.amount_diram,paid_diram:0,returned_diram:0,debt_diram:parent.receipt.amount_diram,remaining:parent.receipt.items.map((l:any)=>({product_id:l.product_id,quantity_milli:l.quantity_milli})).sort((a:any,b:any)=>a.product_id<b.product_id?-1:a.product_id>b.product_id?1:0)};
+  const own=[...mutations.values()].filter(item=>item.receipt.purchase_operation_id===id),visited=new Set<string>();
+  for(;;){const next=own.filter(item=>item.receipt.before.head_operation_id===expected.head_operation_id);if(next.length>1)throw Error('История VAG Service имеет несколько продолжений');if(!next.length)break;const r=next[0].receipt;if(visited.has(r.operation_id)||!sameIntegrationState(expected,r.before))throw Error('Повреждена последовательность VAG Service');visited.add(r.operation_id);expected=r.after;}
+  if(visited.size!==own.length||!sameIntegrationState(expected,integrationState(parent.state,parent.source)))throw Error('Текущий долг VAG Service не соответствует истории операций');
+ }
+ for(const state of states.values()){
+  for(const entry of state.entries)if(entry.serviceIntegration?.provider==='vag-service'&&!committed.has(entry.id))throw Error('В копии отсутствует подтверждение связанной продажи VAG Service');
+  for(const payment of state.payments||[])if(payment.serviceIntegration?.provider==='vag-service'&&mutations.get(payment.id)?.receipt.kind!=='payment')throw Error('В копии отсутствует подтверждение связанной оплаты VAG Service');
+ }
  if(value.counts.integrationOperations!==undefined&&value.counts.integrationOperations!==(records||[]).length)throw Error('Неверное количество операций VAG Service в копии');
 }
 async function listManifests(bucket:R2Bucket,prefix:string){const objects:R2Object[]=[];let cursor:string|undefined;do{const page=await bucket.list({prefix,cursor});objects.push(...page.objects.filter(o=>o.key.endsWith('/manifest.json')));cursor=page.truncated?page.cursor:undefined;}while(cursor);return objects.sort((a,b)=>b.uploaded.getTime()-a.uploaded.getTime());}

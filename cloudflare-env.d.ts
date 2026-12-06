@@ -13,6 +13,7 @@ declare namespace Cloudflare {
     VAG_SERVICE_INTEGRATION_LEDGER_OWNER?: string;
     VAG_SERVICE_INTEGRATION_CUSTOMER_ID?: string;
     VAG_SERVICE_INTEGRATION_PRICE_TIER?: string;
+    VAG_SERVICE_INTEGRATION_PAYMENT_ACCOUNTS?: string;
     BUCKET?: R2Bucket;
   }
 }

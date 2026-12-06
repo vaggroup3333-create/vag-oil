@@ -47,7 +47,7 @@ try {
  state.products=[{id:'oil',code:'100001',name:'Oil',article:'',barcode:'',category:'Oil',unit:'л',qty:10,cost:30,price:50,wholesale:45,location:'',min:0,favorite:false,wholeOnly:false}];
  state.parties=[{id:'supplier',name:'Supplier',phone:'',kind:'supplier',note:''}];
  const base={number:'000001',date:'2026-10-23',createdAt:'2026-10-23',status:'posted',party:'Client',lines:[],total:600,paid:400,credit:0,cost:300,service:20,discount:10,discountValue:10,note:''};
- state.entries=[{...base,id:'sale',type:'sale',lines:[{id:'oil',name:'Oil',qty:12,price:50,cost:25,discount:10,saleTotalDiram:60000,packaging:{kind:'canister',volume:4,count:3,unitPrice:200}}]},{...base,id:'draft',type:'purchase',status:'draft',party:'Supplier',partyId:'supplier',paid:0,draftPaid:70,lines:[{id:'oil',name:'Oil',qty:2,price:30,cost:30,expense:0}]}];
+ state.entries=[{...base,id:'sale',type:'sale',lines:[{id:'oil',name:'Oil',qty:12,price:50,cost:25,discount:10,saleTotalDiram:60000,returnTotalDiram:60000,packaging:{kind:'canister',volume:4,count:3,unitPrice:200}}]},{...base,id:'draft',type:'purchase',status:'draft',party:'Supplier',partyId:'supplier',paid:0,draftPaid:70,lines:[{id:'oil',name:'Oil',qty:2,price:30,cost:30,expense:0}]}];
  state.payments=[{id:'payment',date:'2026-10-23',amount:400,account:'cash',kind:'receipt',party:'Client',target:'sale',note:''}];
  delete state.stockSources; // Reconstruct legacy fixture sources after replacing its records.
  state.shifts=[{id:'shift',opened:'2026-10-23',closed:'2026-10-23',expected:400,actual:390}];
@@ -56,7 +56,7 @@ try {
  const admin=await read(adminCookie),director=await read(ownerCookie);
  assert.equal(director.data.entries[0].total,600);assert.equal(director.data.payments[0].amount,400);
  assert.equal(admin.data.entries[0].total,0);assert.equal(admin.data.entries[0].discountValue,0);
- assert.equal(director.data.entries[0].lines[0].saleTotalDiram,60000);assert.equal(admin.data.entries[0].lines[0].saleTotalDiram,0,'per-line integration amount must stay hidden from administrator');
+ assert.equal(director.data.entries[0].lines[0].saleTotalDiram,60000);assert.equal(admin.data.entries[0].lines[0].saleTotalDiram,0,'per-line integration amount must stay hidden from administrator');assert.equal(admin.data.entries[0].lines[0].returnTotalDiram,0,'integration return amount must stay hidden from administrator');
  assert.equal(admin.data.entries[0].lines[0].packaging.unitPrice,0);assert.equal(admin.data.payments[0].amount,0);
  assert.equal(admin.data.shifts[0].actual,undefined);assert.equal(admin.data.entries[1].draftPaid,0);
  assert.equal((await store.GET(req('/api/store?mode=live'))).status,401);

@@ -19,12 +19,13 @@ test('runtime mapper is disabled unless literal 1 and forwards no secret values 
 test('allowlist only exposes named integration values as secret_text, preserving explicit process override',()=>{
   const bindings=serviceIntegrationBindings({
     VAG_SERVICE_INTEGRATION_ENABLED:'1',VAG_SERVICE_INTEGRATION_TOKEN:fakeToken,
-    VAG_SERVICE_INTEGRATION_LEDGER_OWNER:'private-owner',VAG_SERVICE_INTEGRATION_CUSTOMER_ID:'service-client',
+    VAG_SERVICE_INTEGRATION_LEDGER_OWNER:'private-owner',VAG_SERVICE_INTEGRATION_CUSTOMER_ID:'service-client',VAG_SERVICE_INTEGRATION_PAYMENT_ACCOUNTS:'["cash","city"]',
     POS_PASSWORD_HASH:'do-not-forward',AWS_SECRET_ACCESS_KEY:'do-not-forward',VAG_SERVICE_OTHER:'do-not-forward'
   },{VAG_SERVICE_INTEGRATION_PRICE_TIER:'wholesale'});
   assert.deepEqual(Object.keys(bindings),serviceIntegrationKeys);
   assert.equal(bindings.VAG_SERVICE_INTEGRATION_TOKEN.value,fakeToken);
   assert.equal(bindings.VAG_SERVICE_INTEGRATION_PRICE_TIER.value,'wholesale');
+  assert.equal(bindings.VAG_SERVICE_INTEGRATION_PAYMENT_ACCOUNTS.value,'["cash","city"]');
   assert.ok(Object.values(bindings).every(value=>value.type==='secret_text'));
   assert.equal(JSON.stringify(bindings).includes('do-not-forward'),false);
   assert.equal(serviceIntegrationBindings({VAG_SERVICE_INTEGRATION_ENABLED:'1',VAG_SERVICE_INTEGRATION_TOKEN:fakeToken},{VAG_SERVICE_INTEGRATION_ENABLED:'0'}).VAG_SERVICE_INTEGRATION_TOKEN.value,'');

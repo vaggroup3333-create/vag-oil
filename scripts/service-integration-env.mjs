@@ -8,6 +8,7 @@ export const serviceIntegrationKeys=Object.freeze([
   'VAG_SERVICE_INTEGRATION_LEDGER_OWNER',
   'VAG_SERVICE_INTEGRATION_CUSTOMER_ID',
   'VAG_SERVICE_INTEGRATION_PRICE_TIER',
+  'VAG_SERVICE_INTEGRATION_PAYMENT_ACCOUNTS',
 ]);
 
 // Only explicitly named integration settings can cross from the private
