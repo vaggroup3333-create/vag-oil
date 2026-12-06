@@ -8,6 +8,12 @@ declare namespace Cloudflare {
     POS_CASHIER_LOGIN?: string;
     POS_CASHIER_PASSWORD_HASH?: string;
     POS_CASHIER_PASSWORD_SALT?: string;
+    VAG_SERVICE_INTEGRATION_ENABLED?: string;
+    VAG_SERVICE_INTEGRATION_TOKEN?: string;
+    VAG_SERVICE_INTEGRATION_LEDGER_OWNER?: string;
+    VAG_SERVICE_INTEGRATION_CUSTOMER_ID?: string;
+    VAG_SERVICE_INTEGRATION_PRICE_TIER?: string;
     BUCKET?: R2Bucket;
   }
 }
+

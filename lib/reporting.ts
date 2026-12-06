@@ -1,6 +1,6 @@
 import {inventoryValue,pendingStockCount} from './draft-stock';
 import type {State,Entry,Payment} from './ledger';
-import {posted,debt,round,totals} from './ledger';
+import {posted,debt,round,totals,explicitSaleLineAmounts} from './ledger';
 export const localDay=(value:string)=>new Date(new Date(value).getTime()+5*3600000).toISOString().slice(0,10);
 export const inPeriod=(value:string,from='',to='')=>{const d=localDay(value);return (!from||d>=from)&&(!to||d<=to)};
 const quantity=(n:number)=>Math.round(n*1000)/1000;
@@ -16,7 +16,7 @@ function allocate(total:number,weights:number[]){
 }
 export function saleLineAmounts(e:Entry){
  const weights=e.lines.map(l=>Math.max(0,l.qty*l.price-(e.type==='sale'?(l.discount||0):0)));
- const revenues=allocate(e.total,[...weights,...(e.type==='sale'&&e.service?[e.service]:[])]);
+ const revenues=explicitSaleLineAmounts(e)??allocate(e.total,[...weights,...(e.type==='sale'&&e.service?[e.service]:[])]);
  const costs=allocate(e.cost,e.lines.map(l=>Math.max(0,l.qty*l.cost)));
  return e.lines.map((line,i)=>({line,revenue:revenues[i]||0,cost:e.type==='sale_return'&&line.returnCostAmount!==undefined?line.returnCostAmount:costs[i]||0}));
 }
@@ -105,3 +105,4 @@ export function abcxyz(s:State,entries:Entry[],from:string,to:string){
  const total=data.reduce((n,p)=>n+Math.max(0,p.revenue),0);let cumulative=0;
  return data.map(p=>{const prior=total?cumulative/total*100:100;cumulative+=Math.max(0,p.revenue);return {...p,share:total?Math.max(0,p.revenue)/total*100:0,abc:total&&p.revenue>0?(prior<80?'A':prior<95?'B':'C'):'—'}});
 }
+

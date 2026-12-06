@@ -1,5 +1,19 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { loadServiceIntegrationBindings } from './service-integration-env.mjs';
+
+export async function localWorkerOptions({ config, state, port = 9088 }, processValues = process.env) {
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid port');
+  return {
+    config: resolve(config), sendMetrics: false,
+    bindings: await loadServiceIntegrationBindings(config, processValues),
+    dev: {
+      remote: false, persist: resolve(state), inspector: false,
+      watch: false, liveReload: false, logLevel: 'error',
+      server: { hostname: '127.0.0.1', port },
+    },
+  };
+}
 
 // The CLI's --inspector-port=0 still enables the inspector and retains network
 // events in Wrangler 4.92.0. Use the pinned API to explicitly disable it.
@@ -18,14 +32,7 @@ export async function serveWorker({ config, state, port = 9088 }) {
   };
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => void stop());
   try {
-    worker = await unstable_startWorker({
-      config: resolve(config), sendMetrics: false,
-      dev: {
-        remote: false, persist: resolve(state), inspector: false,
-        watch: false, liveReload: false, logLevel: 'error',
-        server: { hostname: '127.0.0.1', port },
-      },
-    });
+    worker = await unstable_startWorker(await localWorkerOptions({ config, state, port }));
     await worker.ready;
     if (await worker.inspectorUrl) throw new Error('Inspector must be disabled');
     console.log(`VAG Oil ready on 127.0.0.1:${port}; inspector disabled`);
@@ -45,3 +52,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     port: Number(process.env.VAG_OIL_PORT || 9088),
   });
 }
+

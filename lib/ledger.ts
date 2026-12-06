@@ -12,12 +12,13 @@ import {packageSpec,receivePackages,consumePackages,removePurchasePackages,retur
 import type {PackSpec,PackLot} from './packaging';
 export type Product={stockValue?:number,id:string,code:string,name:string,article:string,barcode:string,qrCode?:string,category:string,unit:string,qty:number,cost:number,price:number,wholesale:number,location:string,min:number,favorite:boolean,imageKey?:string,wholeOnly?:boolean};
 export type Party={ownerDebt?:true,id:string,name:string,phone:string,kind:string,note:string};
-export type Line={stockOrigin?:StockOrigin|'split',stockSplit?:StockSplit,packaging?:PackSpec,saleMode?:'sealed'|'bulk',returnSealed?:boolean,id:string,name:string,qty:number,price:number,cost:number,unit?:string,kind?:string,returnCostAmount?:number,discount?:number,expense?:number,retail?:number,wholesale?:number};
+export type Line={saleTotalDiram?:number,stockOrigin?:StockOrigin|'split',stockSplit?:StockSplit,packaging?:PackSpec,saleMode?:'sealed'|'bulk',returnSealed?:boolean,id:string,name:string,qty:number,price:number,cost:number,unit?:string,kind?:string,returnCostAmount?:number,discount?:number,expense?:number,retail?:number,wholesale?:number};
 export type OpeningSnapshot={productId:string,beforeQty:number,beforeCost:number,afterQty:number,afterCost:number};
 export type PaidStockRow={key:string,productId?:string,unit?:string,product?:{name:string,article:string,barcode:string,qrCode:string,category:string,unit:string,price:string,wholesale:string},qty:string,cost:string,packaging?:PackSpec};
 export type PaidStockFunding='paid'|'owner_debt';
 export type PaidStockDraft={funding?:PaidStockFunding,additionalExpense?:string,expenseAllocation?:'value'|'quantity',id:string,title?:string,revision:number,createdAt:string,updatedAt:string,date:string,owner?:''|'self'|'partner',note:string,rows:PaidStockRow[]};
-export type Entry={cashier?:SaleActor,costPending?:boolean,expenseAllocation?:'value'|'quantity',stockOrigin?:StockOrigin,id:string,number:string,title?:string,date:string,createdAt:string,type:string,status:string,party:string,partyId?:string,car?:string,mileage?:string,phone?:string,lines:Line[],total:number,paid:number,credit:number,cost:number,service:number,discount:number,discountMode?:string,discountValue?:number,expenses?:number,expenseAccount?:string,note:string,target?:string,account?:string,paymentMethod?:string,received?:number,change?:number,draftPaid?:number,initialPaid?:number,refund?:number,returnCostRounding?:number,variance?:number,openingKind?:'initial'|'addition',openingOwner?:'self'|'partner',openingOwnerDebt?:boolean,openingOwnerDebtExpense?:number,openingStockSnapshots?:OpeningSnapshot[],openingStockSnapshot?:{productId:string,beforeQty:number,beforeCost:number,afterQty:number,afterCost:number},requestId?:string,cancelledAt?:string,cancelledBy?:string,cancellationReason?:string,reversalId?:string,reversalOf?:string,returnPackageChanges?:{productId:string,before:PackLot[],after:PackLot[]}[],deletedAt?:string,deletedStatus?:string,deletionStock?:{id:string,beforeQty:number,beforeCost:number,afterQty:number,afterCost:number}[],deletedPackageLots?:PackLot[],deletedPayments?:State['payments']};
+export type ServiceIntegrationLink={provider:'vag-service',operationId:string,branchId:'khujand',orderId:string};
+export type Entry={serviceIntegration?:ServiceIntegrationLink,moneyRounding?:'per_line',cashier?:SaleActor,costPending?:boolean,expenseAllocation?:'value'|'quantity',stockOrigin?:StockOrigin,id:string,number:string,title?:string,date:string,createdAt:string,type:string,status:string,party:string,partyId?:string,car?:string,mileage?:string,phone?:string,lines:Line[],total:number,paid:number,credit:number,cost:number,service:number,discount:number,discountMode?:string,discountValue?:number,expenses?:number,expenseAccount?:string,note:string,target?:string,account?:string,paymentMethod?:string,received?:number,change?:number,draftPaid?:number,initialPaid?:number,refund?:number,returnCostRounding?:number,variance?:number,openingKind?:'initial'|'addition',openingOwner?:'self'|'partner',openingOwnerDebt?:boolean,openingOwnerDebtExpense?:number,openingStockSnapshots?:OpeningSnapshot[],openingStockSnapshot?:{productId:string,beforeQty:number,beforeCost:number,afterQty:number,afterCost:number},requestId?:string,cancelledAt?:string,cancelledBy?:string,cancellationReason?:string,reversalId?:string,reversalOf?:string,returnPackageChanges?:{productId:string,before:PackLot[],after:PackLot[]}[],deletedAt?:string,deletedStatus?:string,deletionStock?:{id:string,beforeQty:number,beforeCost:number,afterQty:number,afterCost:number}[],deletedPackageLots?:PackLot[],deletedPayments?:State['payments']};
 export type Payment={id:string,date:string,amount:number,account:string,kind:string,party:string,target?:string,note:string,operationId?:string,cancelledAt?:string,cancelledBy?:string,cancellationReason?:string,reversalId?:string,reversalOf?:string};
 export type State={stockAdvances?:StockAdvance[],cashierIncomingStock?:Record<string,StockSplit>,stockSources?:StockSources,stockSourceNotes?:{id:string,date:string,productId:string,qty:number,paid:number,credit:number,actor:string}[],paidStockDrafts?:PaidStockDraft[],packageLots?:PackLot[],categories?:string[],products:Product[],entries:Entry[],parties:Party[],services:{id:string,name:string,price:number}[],accounts:{id:string,name:string}[],payments:Payment[],shifts:{id:string,opened:string,closed?:string,expected?:number,actual?:number,note?:string}[],settings:{name:string},schema:number;priceHistory?:{id:string,date:string,productId:string,oldRetail:number,retail:number,oldWholesale:number,wholesale:number,source:string}[]};
 export const round=(x:number)=>Math.round((x+Number.EPSILON)*100)/100+0;
@@ -48,6 +49,26 @@ function restoreSupplierReturnStock(s:State,e:Entry,source:Entry){
  }
 }
 
+// An opt-in integration sale keeps each line's money as integer dirams.
+// Historical/native sales retain their original document-level rounding.
+function perLineSaleTotal(lines:Line[]):number {
+ let total=0;
+ for(const line of lines){
+  const qty=Math.round(line.qty*1000),price=Math.round(line.price*100);
+  if(!Number.isSafeInteger(qty)||qty<=0||Math.abs(line.qty*1000-qty)>.00001||!Number.isSafeInteger(price)||price<0||Math.abs(line.price*100-price)>.00001)throw Error('Некорректная точность строки интеграции');
+  const amount=Number((BigInt(qty)*BigInt(price)+BigInt(500))/BigInt(1000));
+  if(!Number.isSafeInteger(amount)||!Number.isSafeInteger(total+amount))throw Error('Сумма интеграционной продажи слишком велика');
+  line.saleTotalDiram=amount;total+=amount;
+ }
+ return total/100;
+}
+export function explicitSaleLineAmounts(entry:Entry):number[]|undefined {
+ if(entry.type!=='sale'||entry.moneyRounding!=='per_line')return undefined;
+ const cents=entry.lines.map(line=>line.saleTotalDiram);
+ if(entry.service!==0||entry.discount!==0||cents.some(n=>!Number.isSafeInteger(n)||(n??-1)<0)||cents.reduce<number>((sum,n)=>sum+(n||0),0)!==Math.round(entry.total*100))throw Error('Сохранённые суммы строк продажи требуют проверки');
+ return cents.map(n=>n!/100);
+}
+
 // Round cumulative returns once, then deduct amounts already returned.
 // This prevents repeated partial returns from creating or losing kopecks.
 export function returnQuote(s:State,source:Entry,requests:{id:string,qty:number,cost?:number}[]){
@@ -60,7 +81,7 @@ export function returnQuote(s:State,source:Entry,requests:{id:string,qty:number,
   return parts.map(v=>v/100);
  };
  const previous=s.entries.filter(e=>activeReturn(e)&&e.target===source.id&&['sale_return','purchase_return'].includes(e.type));
- const budgets=allocate(source.total,[...source.lines.map(l=>Math.max(0,l.qty*l.price-(l.discount||0))),...(source.type==='sale'&&source.service?[source.service]:[])]);
+ const budgets=explicitSaleLineAmounts(source)??allocate(source.total,[...source.lines.map(l=>Math.max(0,l.qty*l.price-(l.discount||0))),...(source.type==='sale'&&source.service?[source.service]:[])]);
  const costBudgets=allocate(source.cost,source.lines.map(l=>Math.max(0,l.qty*l.cost)));
  const prior=new Map<string,{qty:number,amount:number,cost:number,rawCost:number}>();
  for(const e of previous){
@@ -196,19 +217,33 @@ export function purchaseUnpostReason(s:State,e:Entry):string{
  if(Math.abs(round(payouts.reduce((n,p)=>n-p.amount,0))-Number(e.initialPaid??e.paid))>.01)return 'По накладной есть дополнительные оплаты. Отмена проведения недоступна';
  return '';
 }
-export type ApplyContext={cashier?:SaleActor,skipStockSources?:boolean,id?:string,now?:string,number?:string,allowNegativeStock?:boolean,role?:string,actor?:string};
+export type ApplyContext={serviceIntegration?:ServiceIntegrationLink,saleRounding?:'per_line',cashier?:SaleActor,skipStockSources?:boolean,id?:string,now?:string,number?:string,allowNegativeStock?:boolean,role?:string,actor?:string};
+const integrationLockedMessage='Документ связан с VAG Service. Оплата, возврат и изменение пока заблокированы, чтобы учёт двух программ не разошёлся.';
+function guardServiceIntegration(before:State,action:any){
+ const linked=before.entries.filter(e=>e.serviceIntegration?.provider==='vag-service');
+ if(!linked.length)return;
+ if(['payment','return','delete_sale','edit_sale','cancel_sale','restore_sale'].includes(action?.type)&&linked.some(e=>e.id===action.id||e.id===action.target))throw Error(integrationLockedMessage);
+ if(action?.type==='payment_party'&&linked.some(e=>e.partyId===action.partyId&&posted(e)&&debt(e)>0))throw Error(integrationLockedMessage);
+}
+function preserveServiceIntegration(locked:Map<string,string>,next:State){
+ for(const [id,expected] of locked){
+  const saved=next.entries.find(e=>e.id===id);
+  if(!saved||JSON.stringify(saved)!==expected)throw Error(integrationLockedMessage);
+ }
+ return next;
+}
 export function apply(raw:State,a:any,context:ApplyContext={}):State{
- if(context.skipStockSources)return applyCore(raw,a,context);
- const before=normalize(raw);
- if(a?.type==='stock_origin_assign'){advanceGuard(before,a);return assignUnknownStock(before,a,context);}
+ const before=normalize(raw);guardServiceIntegration(before,a);const locked=new Map(before.entries.filter(e=>e.serviceIntegration?.provider==='vag-service').map(e=>[e.id,JSON.stringify(e)]));
+ if(context.skipStockSources)return preserveServiceIntegration(locked,applyCore(before,a,context));
+ if(a?.type==='stock_origin_assign'){advanceGuard(before,a);return preserveServiceIntegration(locked,assignUnknownStock(before,a,context));}
  const action=prepareSourceAction(before,a);
  advanceGuard(before,action);
  const next=applyCore(before,action,{...context,allowNegativeStock:action.type==='sale'&&action.allowDraftStock===true,skipStockSources:true});
- finishSourceAction(before,next,action);finishAdvanceAction(before,next,action);verifyStockSources(next);return next;
+ finishSourceAction(before,next,action);finishAdvanceAction(before,next,action);verifyStockSources(next);return preserveServiceIntegration(locked,next);
 }
 function applyCore(raw:State,a:any,context:ApplyContext={}):State{
  const s=normalize(raw),now=context.now||new Date().toISOString(),id=context.id||crypto.randomUUID(),date=eventDate(a.date,now);
- const doc=()=>({id,number:context.number||String(s.entries.length+1).padStart(6,'0'),date,createdAt:now,type:a.type,status:'posted',party:str(a.party),lines:[],total:0,paid:0,credit:0,cost:0,service:0,discount:0,note:str(a.note),...(context.cashier&&['sale','return'].includes(a.type)?{cashier:{...context.cashier}}:{})} as Entry);
+ const doc=()=>({id,number:context.number||String(s.entries.length+1).padStart(6,'0'),date,createdAt:now,type:a.type,status:'posted',party:str(a.party),lines:[],total:0,paid:0,credit:0,cost:0,service:0,discount:0,note:str(a.note),...(context.cashier&&['sale','return'].includes(a.type)?{cashier:{...context.cashier}}:{}),...(context.serviceIntegration&&a.type==='sale'?{serviceIntegration:{...context.serviceIntegration}}:{})} as Entry);
  const account=(v:any)=>{if(!s.accounts.some(p=>p.id===v))throw Error('Выберите кассу');return v;};
  const cash=(amount:number,kind:string,party:string,target?:string,acc=a.account,note=str(a.note))=>{if(!amount)return;account(acc);s.payments.push({id:crypto.randomUUID(),date,amount:round(amount),account:acc,kind,party,target,note,...(kind==='payout'?{operationId:id}:{})});};
  if(['paid_stock_title','paid_stock_draft_new','paid_stock_draft_save','paid_stock_draft_delete','paid_stock_draft_post'].includes(a.type))return applyPaidStockDraft(s,a,context);
@@ -342,9 +377,9 @@ function applyCore(raw:State,a:any,context:ApplyContext={}):State{
  const type=draft?'purchase':a.type;const post=a.type!=='draft_save';if(type==='sale'&&a.walkIn&&!a.partyId){let walkIn=s.parties.find(p=>p.kind==='client'&&p.name==='Наличный клиент');if(!walkIn){walkIn={id:crypto.randomUUID(),name:'Наличный клиент',kind:'client',phone:'',note:''};s.parties.push(walkIn)}a={...a,partyId:walkIn.id};}const party=s.parties.find(p=>p.id===(a.partyId||draft?.partyId)&&p.kind===(type==='purchase'?'supplier':'client'));if(!party)throw Error('Выберите '+(type==='purchase'?'поставщика':'клиента'));
  if(type==='purchase'){const duplicate=invoiceDuplicate((a.lines||[]).map((l:any)=>({productId:l.id})),s.products);if(duplicate)throw Error(duplicate.message);}
  const seen=new Set();const lines:Line[]=(a.lines||[]).map((l:any)=>{const svc=type==='sale'&&l.kind==='service'?s.services.find(x=>x.id===l.id):null;const p=svc||s.products.find(p=>p.id===l.id);if(!p||seen.has(p.id))throw Error('Проверьте товары');seen.add(p.id);if(l.packaging&&svc)throw Error('Услуга не может быть упаковкой');if(type==='sale'&&l.packaging&&l.saleMode!=='sealed')throw Error('Для упаковки выберите продажу целиком');const pack=svc?undefined:packageSpec(l.packaging,p as Product);if(type==='sale'&&l.saleMode==='sealed'&&!pack)throw Error('Выберите объём запечатанной упаковки');const qty=pack?qround(pack.volume*pack.count):num(l.qty,0.001);if(!svc&&(p as Product).wholeOnly&&!Number.isInteger(qty))throw Error('Штучный товар учитывается целиком');const price=pack?pack.unitPrice/pack.volume:round(num(l.price));if(post&&type==='sale'&&!svc&&!context.allowNegativeStock&&qty>(p as Product).qty)throw Error('Недостаточно товара: '+p.name);const discount=round(num(l.discount));if(discount>round(qty*price))throw Error('Скидка строки превышает сумму товара');return {stockSplit:post&&type==='sale'?l.stockSplit:undefined,id:p.id,name:p.name,qty,price,discount,...(pack?{packaging:pack}:{}),...(type==='sale'&&(l.saleMode||(!svc&&(s.packageLots||[]).some(x=>x.productId===p.id)))?{saleMode:pack?'sealed' as const:'bulk' as const}:{}),retail:type==='purchase'?round(num(l.retail??(p as Product).price)):undefined,wholesale:type==='purchase'?round(num(l.wholesale??(p as Product).wholesale)):undefined,expense:type==='purchase'?num(l.expense):0,cost:svc?0:(p as Product).cost,unit:svc?'усл':(p as Product).unit,kind:svc?'service':'product'};});
- const service=type==='sale'?round(num(a.service)):0;const rawTotal=round(lines.reduce((n,l)=>n+l.qty*l.price-(l.discount||0),0)+service),discountMode=a.discountMode==='percent'?'percent':'amount',discountValue=round(num(a.discountValue??a.discount)),discount=discountMode==='percent'?round(rawTotal*discountValue/100):discountValue;if(discountMode==='percent'&&discountValue>100)throw Error('Скидка не может превышать 100%');if(discount>rawTotal)throw Error('Скидка превышает сумму');const total=round(rawTotal-discount),expenses=type==='purchase'?round(lines.reduce((n,l)=>n+l.qty*(l.expense||0),0)):0,expenseAccount=a.expenseAccount||a.account,paid=post?round(num(a.paid)):0;if(paid>total)throw Error('Оплата больше суммы документа');if(type==='sale'&&a.walkIn&&paid<total)throw Error('Для продажи в долг выберите клиента');const paymentMethod=type==='sale'&&a.paymentMethod?str(a.paymentMethod):undefined;let received:number|undefined,change:number|undefined;if(paymentMethod){if(!['cash','cashless','debt'].includes(paymentMethod))throw Error('Выберите способ оплаты');received=round(num(a.received));if(paymentMethod==='debt'){if(paid!==0||received!==0||a.walkIn)throw Error('Для продажи в долг выберите клиента и укажите нулевую оплату');}else if(paymentMethod==='cashless'){if(a.account==='cash'||received>total||paid!==received)throw Error('Проверьте безналичную кассу и сумму оплаты');}else{if(a.account!=='cash'||paid!==Math.min(total,received))throw Error('Проверьте наличную оплату');change=round(Math.max(0,received-total));}}if(post&&!lines.length&&!service)throw Error('Добавьте товары или услуги');
+ const service=type==='sale'?round(num(a.service)):0;const perLine=context.saleRounding==='per_line'&&type==='sale';if(perLine&&(service!==0||num(a.discountValue??a.discount)!==0||lines.some(l=>l.kind==='service'||l.discount)))throw Error('Построчное округление интеграции доступно только для товаров без скидок и услуг');const rawTotal=perLine?perLineSaleTotal(lines):round(lines.reduce((n,l)=>n+l.qty*l.price-(l.discount||0),0)+service),discountMode=a.discountMode==='percent'?'percent':'amount',discountValue=round(num(a.discountValue??a.discount)),discount=discountMode==='percent'?round(rawTotal*discountValue/100):discountValue;if(discountMode==='percent'&&discountValue>100)throw Error('Скидка не может превышать 100%');if(discount>rawTotal)throw Error('Скидка превышает сумму');const total=round(rawTotal-discount),expenses=type==='purchase'?round(lines.reduce((n,l)=>n+l.qty*(l.expense||0),0)):0,expenseAccount=a.expenseAccount||a.account,paid=post?round(num(a.paid)):0;if(paid>total)throw Error('Оплата больше суммы документа');if(type==='sale'&&a.walkIn&&paid<total)throw Error('Для продажи в долг выберите клиента');const paymentMethod=type==='sale'&&a.paymentMethod?str(a.paymentMethod):undefined;let received:number|undefined,change:number|undefined;if(paymentMethod){if(!['cash','cashless','debt'].includes(paymentMethod))throw Error('Выберите способ оплаты');received=round(num(a.received));if(paymentMethod==='debt'){if(paid!==0||received!==0||a.walkIn)throw Error('Для продажи в долг выберите клиента и укажите нулевую оплату');}else if(paymentMethod==='cashless'){if(a.account==='cash'||received>total||paid!==received)throw Error('Проверьте безналичную кассу и сумму оплаты');}else{if(a.account!=='cash'||paid!==Math.min(total,received))throw Error('Проверьте наличную оплату');change=round(Math.max(0,received-total));}}if(post&&!lines.length&&!service)throw Error('Добавьте товары или услуги');
  if(post){for(const l of lines){if(l.kind==='service')continue;const p=s.products.find(p=>p.id===l.id)!;if(type==='purchase'){l.cost=(l.price-(l.discount||0)/l.qty)*(rawTotal?total/rawTotal:1)+(l.expense||0);const retail=l.retail??p.price,wholesale=l.wholesale??p.wholesale;if(p.price!==retail||p.wholesale!==wholesale)s.priceHistory!.push({id:crypto.randomUUID(),date:now,productId:p.id,oldRetail:p.price,retail,oldWholesale:p.wholesale,wholesale,source:'Покупка'});p.price=retail;p.wholesale=wholesale;p.cost=receiptAverage(p,l.qty,l.cost);p.qty=qround(p.qty+l.qty);receivePackages(s,p,l,draft?.id||id);}else {if(l.packaging||(s.packageLots||[]).some(x=>x.productId===p.id)){const physical=context.allowNegativeStock&&l.stockSplit?physicalSplit(s,p.id,l.stockSplit):l.stockSplit;consumePackages(s,p,physical?Object.values(physical).reduce((n,v)=>n+v,0):l.qty,l.packaging,physical);}p.qty=qround(p.qty-l.qty);}}}
- const e:Entry={...(draft||doc()),...(post&&type==='purchase'?{stockOrigin:paid>=total?'paid' as const:'credit' as const}:{}),type,date,party:party.name,partyId:party.id,status:post?'posted':'draft',draftPaid:post?undefined:round(num(a.paid)),phone:party.phone,car:str(a.car),mileage:str(a.mileage),lines,total,paid,initialPaid:paid,cost:round(lines.reduce((n,l)=>n+l.qty*l.cost,0)),service,discount,discountMode,discountValue,expenses,expenseAccount,paymentMethod,received,change,note:str(a.note),account:a.account};
+ const e:Entry={...(draft||doc()),...(perLine?{moneyRounding:'per_line' as const}:{}),...(post&&type==='purchase'?{stockOrigin:paid>=total?'paid' as const:'credit' as const}:{}),type,date,party:party.name,partyId:party.id,status:post?'posted':'draft',draftPaid:post?undefined:round(num(a.paid)),phone:party.phone,car:str(a.car),mileage:str(a.mileage),lines,total,paid,initialPaid:paid,cost:round(lines.reduce((n,l)=>n+l.qty*l.cost,0)),service,discount,discountMode,discountValue,expenses,expenseAccount,paymentMethod,received,change,note:str(a.note),account:a.account};
  if(draft)s.entries[s.entries.indexOf(draft)]=e;else s.entries.push(e);if(post){cash(type==='sale'?paid:-paid,type==='sale'?'receipt':'payout',party.name,e.id);if(expenses)cash(-expenses,'purchase_expense',party.name,e.id,expenseAccount,'Расходы закупки · накладная '+e.number);}return s;
 }
 // Product and its initial purchase draft are returned in one state update.
@@ -371,3 +406,4 @@ export function totals(s:State,from='',to=''){
  const count=es.filter(e=>e.type==='sale').length,grossRevenue=sum('sale');
  return {pendingStockSales:pendingStockCount(s),revenue,cost,expenses,income,adjustments,grossRevenue,averageSale:count?round(grossRevenue/count):0,profit:round(revenue-cost-expenses+income+adjustments),count,customerDebt:round(s.entries.filter(e=>posted(e)&&e.type==='sale').reduce((n,e)=>n+debt(e),0)),supplierDebt:round(s.entries.filter(e=>posted(e)&&e.type==='purchase').reduce((n,e)=>n+debt(e),0)),stock:round(s.products.reduce((n,p)=>n+inventoryValue(p),0)),cash:balance(s)};
 }
+
