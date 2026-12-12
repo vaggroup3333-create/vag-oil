@@ -44,3 +44,12 @@ Validated graphite sidebar rgb(37, 39, 43) and orange primary controls
 rgb(182, 80, 22). CSS parses. Browser checks passed at 390, 768, 1024,
 1440 and 1920 CSS pixels; classic comparison and mobile navigation work.
 No page overflow or JavaScript errors. Screenshots inspected locally.
+
+## Three additional palette alternatives
+
+The standalone color-options preview includes burgundy, purple and dark
+palettes. Chromium checks covered palette switching, classic reset, widths
+390, 768, 1024 and 1920 CSS pixels, demo navigation and the demo dialog.
+No horizontal page overflow or JavaScript errors were observed. The palette
+stylesheet parses with PostCSS. Desktop screenshots were inspected locally.
+These palettes are preview-only and are not imported by the application.

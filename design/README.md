@@ -51,3 +51,10 @@ remains available through the comparison control in the standalone preview.
 The latest proposal uses a graphite sidebar, warm neutral workspace and burnt-orange
 controls (#b65016). Open director-graphite-preview.html. The previous blue demo
 remains available separately as director-blue-preview.html.
+
+## Additional alternatives
+
+Open director-color-options.html to compare burgundy, purple and full-dark
+palettes. These are standalone visual proposals; the application stylesheet
+remains the previously prepared graphite-and-orange option. No theme is installed
+on the VPS. All choices and navigation are local to the demo.
