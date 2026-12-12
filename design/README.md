@@ -5,7 +5,7 @@ This branch is a visual proposal, not a production deployment.
 ## Review
 
 Open `director-compact-preview.html` in a browser. It is a self-contained demo
-without business API calls. “Новый вид / Текущий вид” compares the two styles.
+without business API calls. “Синий вариант / Текущий вид” compares the two styles.
 Displayed financial values and product rows are fictional demo content.
 
 ## Application integration
@@ -39,3 +39,9 @@ The standalone preview embeds the current `app/globals.css`,
 It can be rebuilt without installing app dependencies.
 
 No production credentials, databases or customer documents belong in this folder.
+
+## Color revision
+
+The proposed compact theme now uses royal blue (#2f63dc), a pale blue canvas,
+deep blue headings and soft blue selected states. The original teal design
+remains available through the comparison control in the standalone preview.

@@ -30,3 +30,10 @@ Not claimed:
   unverified; no VPS deployment was attempted.
 
 Preview data is fictional. No production data was read or modified.
+
+## Blue color revision
+
+The royal-blue palette was checked in Chromium at 390, 768, 1024, 1440
+and 1920 CSS pixels. Primary controls resolve to rgb(47, 99, 220). Switching
+between the blue proposal and classic appearance works. No page overflow
+or JavaScript errors. Final stylesheet parses with PostCSS.
