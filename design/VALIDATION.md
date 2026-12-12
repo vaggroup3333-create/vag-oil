@@ -37,3 +37,10 @@ The royal-blue palette was checked in Chromium at 390, 768, 1024, 1440
 and 1920 CSS pixels. Primary controls resolve to rgb(47, 99, 220). Switching
 between the blue proposal and classic appearance works. No page overflow
 or JavaScript errors. Final stylesheet parses with PostCSS.
+
+## Graphite-and-orange revision
+
+Validated graphite sidebar rgb(37, 39, 43) and orange primary controls
+rgb(182, 80, 22). CSS parses. Browser checks passed at 390, 768, 1024,
+1440 and 1920 CSS pixels; classic comparison and mobile navigation work.
+No page overflow or JavaScript errors. Screenshots inspected locally.

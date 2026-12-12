@@ -45,3 +45,9 @@ No production credentials, databases or customer documents belong in this folder
 The proposed compact theme now uses royal blue (#2f63dc), a pale blue canvas,
 deep blue headings and soft blue selected states. The original teal design
 remains available through the comparison control in the standalone preview.
+
+## Graphite-and-orange revision
+
+The latest proposal uses a graphite sidebar, warm neutral workspace and burnt-orange
+controls (#b65016). Open director-graphite-preview.html. The previous blue demo
+remains available separately as director-blue-preview.html.
