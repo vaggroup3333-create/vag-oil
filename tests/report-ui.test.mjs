@@ -8,7 +8,7 @@ const dir=await mkdtemp(join(tmpdir(),'vag-report-ui-'));
 try{
  const compile=source=>ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,jsx:ts.JsxEmit.React,jsxFactory:'__h',jsxFragmentFactory:'__Fragment'}}).outputText;
  const factory="const __h=(type,props,...children)=>({type,props:props||{},children});const __Fragment='fragment';\n";
- const names=['ledger','legacy-ledger','packaging','opening-stock','paid-stock','paid-stock-costs','paid-stock-draft','draft-stock','stock-advances','stock-sources','invoice-duplicates','reporting','supplier-sales','csv-export','monthly-report'];
+ const names=['ledger','document-number','legacy-ledger','packaging','opening-stock','paid-stock','paid-stock-costs','paid-stock-draft','draft-stock','stock-advances','stock-sources','invoice-duplicates','reporting','supplier-sales','csv-export','monthly-report'];
  for(const name of names){let source=compile(await readFile(new URL('../lib/'+name+'.ts',import.meta.url),'utf8'));source=source.replace(/from '\.\/([^']+)'/g,"from './$1.mjs'");await writeFile(join(dir,name+'.mjs'),source)}
  await writeFile(join(dir,'hooks.mjs'),'export const useState=x=>[typeof x==="function"?x():x,()=>{}];');
  let extra=await readFile(new URL('../components/extra-reports.tsx',import.meta.url),'utf8');
@@ -40,6 +40,7 @@ try{
  const imports="import {inventoryValue,pendingStockCount} from './draft-stock.mjs';import {posted,debt,round,balance,totals} from './ledger.mjs';import {localDay,productSales,partyStatement,documentPayments,stockMovement} from './reporting.mjs';import * as monthly from './monthly-report.mjs';";
  const wrapper=imports+factory+`export function render(s,view,options={}){
   const from=options.from||'',to=options.to||'',query=options.query||'',partyFilter=options.partyFilter||'';
+  const tab=options.tab||'Отчёты',SalesDocumentProducts='sales-products',documentProductsText=lines=>lines.map(line=>line.name).join('; ');
   const userRole=options.role||'director',can=permission=>userRole==='director'||(options.permissions||[]).includes(permission),canOpen=kind=>can(kind==='party'?'parties.edit':'products.edit');
   const match=v=>v.toLowerCase().includes(query.toLowerCase());
   const inRange=d=>(!from||localDay(d)>=from)&&(!to||localDay(d)<=to);
@@ -57,6 +58,10 @@ try{
  const {render}=await import(pathToFileURL(join(dir,'main.mjs')));
  const views=['Продажа по чекам','Наш долг поставщикам','Должники','Выписка контрагентов','Выписка клиентов','Движение кассы','Остатки товаров','Движение товаров','Прибыль по дням','Прибыль по товарам','Продажа по товарам'];
  for(const view of views){validate(render(s,view));console.log('PASS render '+view)}
+ const saleHistory=nodes(render(s,'Продажа по чекам',{tab:'Продажи / касса'})).find(n=>n.type==='table');
+ assert.equal(saleHistory.props.heads[saleHistory.props.heads.indexOf('Сумма')+1],'Наименование товара','installed sales product column remains immediately after amount');
+ const productsCell=saleHistory.props.rows[0].cells[saleHistory.props.heads.indexOf('Наименование товара')];assert.equal(productsCell.props['data-table-text'],'Test filter');
+ const debtorHistory=nodes(render(s,'Продажа по чекам',{tab:'Оплата клиента'})).find(n=>n.type==='table');assert.equal(debtorHistory.props.heads[debtorHistory.props.heads.indexOf('Сумма')+1],'Наименование товара');
  const adminChecks=nodes(render(s,'Продажа по чекам',{role:'administrator',permissions:['finances.view']}));
  assert.ok(!adminChecks.some(n=>n.type==='button'&&n.children.includes('Оплатить')),'financial read permission never shows payment control');
  const sales=nodes(render(s,'Продажа по товарам',{query:'333'})).find(n=>n.type==='table');

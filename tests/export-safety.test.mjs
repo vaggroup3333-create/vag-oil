@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const dir=await mkdtemp(join(tmpdir(),'oil-export-'));
 try{
- for(const name of ['packaging','legacy-ledger','opening-stock','paid-stock','paid-stock-costs','paid-stock-draft','draft-stock','stock-advances','stock-sources','invoice-duplicates','ledger','backup-export','csv-export']){
+ for(const name of ['packaging','document-number','legacy-ledger','opening-stock','paid-stock','paid-stock-costs','paid-stock-draft','draft-stock','stock-advances','stock-sources','invoice-duplicates','ledger','backup-export','csv-export']){
   const src=await readFile(new URL('../lib/'+name+'.ts',import.meta.url),'utf8');
   const js=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace(/from '\.\/([^']+)'/g,"from './$1.mjs'").replaceAll("'./opening-stock'","'./opening-stock.mjs'").replaceAll("'./packaging'","'./packaging.mjs'").replaceAll("'./ledger'","'./ledger.mjs'").replaceAll("'./legacy-ledger'","'./legacy-ledger.mjs'");
   await writeFile(join(dir,name+'.mjs'),js);

@@ -1,3 +1,4 @@
+import './sales-document-products.css';
 import './monthly-report.css';
 import './globals.css';
 import './product-photo.css';

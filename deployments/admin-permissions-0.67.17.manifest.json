@@ -1,0 +1,79 @@
+{
+  "files": {
+    "app/admin-permissions.css": {
+      "after": "07788f5db998d4f18611ec2c8cb9882aa3fb2628987a197b7658b41bbd0070f6",
+      "before": null
+    },
+    "app/api/admin-access/route.ts": {
+      "after": "b5aeb24cc952c8507a838a3462532d49c7c146bad3364b99f886527674313410",
+      "before": null
+    },
+    "app/api/photos/route.ts": {
+      "after": "ac16010487619b060ca212af914cf0cf7719be3f5dd9b128e71d401ab865bfc9",
+      "before": "a4277eb628e36babcfc204172d0be5eb0ca5bc845f4dc7a2bd02073f4eb00d0d"
+    },
+    "app/api/store/route.ts": {
+      "after": "d3c3bc5487f7f0627603f8c3f82016fdea2a86c3bf38bdaeb3590574665d17ae",
+      "before": "1c264c17fbb190b3543f8987a6fa41544cb01bc272cc3401b6c73383234f07bc"
+    },
+    "app/globals.css": {
+      "after": "b431f9580bd07a93928ed6c0d82e5fc7c8a9d1ebc4893428c4d5316b0b62437c",
+      "before": "39eae9fce92313878f2747eb85b941b7d27b919bb7e70fb5bee4db701a788344"
+    },
+    "app/layout.tsx": {
+      "after": "94648cc2cd2ee3ec6aa8d0fe431f25407ca375176e7028608e47ecdc8045c9ff",
+      "before": "0d393efa7384f7e57d570edf3064fa64dacea0bad6ee638b129bda488c4b54c9"
+    },
+    "app/page.tsx": {
+      "after": "bf1228e7120e541da8d8a0ad606dc314248f2d7cc8c19fd67fe993a9dc7697be",
+      "before": "4eee9842925d586312b378696ea083335758a840de6e3b0d7e8436732bcaaeec"
+    },
+    "components/admin-credentials-settings.tsx": {
+      "after": "07bc1e264a83965eaf670d6dfa840fdac8eb7278e6e5c3b11a65fbe6f37d40cf",
+      "before": "b918f4fecca317989fa6672eccd595ecbaa6834be8cc71a1254f8803274fa68f"
+    },
+    "components/admin-permissions-settings.tsx": {
+      "after": "8bc8359794c2dd7a2986bf4e14f78a4c15b491667f5ec25f3283fb26599d7fd1",
+      "before": null
+    },
+    "components/category-picker.tsx": {
+      "after": "1a601916df719f78f3124a7939579765e57c783b948a0f06075577f86561ab21",
+      "before": "30ac8c7181f0cf61399f0069bde7a269882d0e5d1f7551e56cb0ec73898efcc4"
+    },
+    "components/product-photo-catalog.tsx": {
+      "after": "1b3317e9a984e79b84b0794c65d37a71df04c516d5bc0c8e03f3fae2bbcb99b2",
+      "before": "293c2c1bc8341942e0c4b7b65a38181639671e8d38df3413f25b9c7049dc631e"
+    },
+    "lib/admin-access.ts": {
+      "after": "9d02a1d1755e3cca856427b9a5a5cdb49f46475505d21332bb1de068688a9a3d",
+      "before": null
+    },
+    "lib/admin-permissions.ts": {
+      "after": "b267e5b2629ea81c43d1d3f111f8e6b041064d8dc32af7bb3c7d813e20542372",
+      "before": null
+    },
+    "lib/password-auth.ts": {
+      "after": "e61b6663c0afed2f0da966dba2e89774a9164717ccd29b7e9bb6ec1244dbaa62",
+      "before": "385a1cf0ddd65852650fbc24401165f2dc360f5fbb4fbdb0ecc5bc213b043af2"
+    },
+    "package.json": {
+      "after": "98613d924ba5e43b7d927b37a3adcc94524e4e5cf657cbe1dbec54fd7c66a33b",
+      "before": "73b9986cfca3da07b7cdfecc2f8acd90958b436e58ee0e350f1a516cd62d0d10"
+    }
+  },
+  "guards": {
+    "app/sales-document-products.css": "bb148ed9e14a1d88c0340ac590767b7ed4fcede37c0d9f908023a8f207a4ff1f",
+    "components/sales-document-products.tsx": "a4b74c87a729b0c682b14feb7ba64ce90e44d1176316ae01213c11551c975918",
+    "lib/document-number.ts": "20926bc6cc0a8d95299c404fd98d6cf02d985986618f9863f1fe30a60b9ac74d",
+    "lib/ledger.ts": "af42f85c99ce5df74439b9304681bfcf8e535e9bac0522e25a35d0369e3528ea",
+    "scripts/build-verified.sh": "2ae5329ac860076070c9217a43106a15cb5ecf907a0f7baeb9ef903f76b53c68",
+    "scripts/execution-profile.mjs": "2e71116f4d2b70cff8bb70436f8dd5c709ec7ff62893424530f404e0193d3630",
+    "scripts/prepare-offline.mjs": "6952e029e70792df173d1c107566c577d6532d6c1a57e385b14f6bd97b7644dc",
+    "scripts/run-framework.mjs": "46c3b386e3b238514fe38c8ca2a4429b84be5e13878301715678002248488a74",
+    "scripts/serve-managed.mjs": "b5a1aa0487adacc9efe8bb4321524f919fd1b2be9e811b8c4a091db4a9e9b959",
+    "scripts/serve-worker.mjs": "1a00799cb167325781f2f85cd4ddadc8093489dbff436595b2b01a533dde90ef",
+    "scripts/sites-env.mjs": "5de99d6806b01f0ee0b941af3684d75dcf1afbbcff22cb95bfa2e584c5dafa88",
+    "scripts/sites-env.sh": "df86ebfc27d2f00860036658e933ac0ddd7b5f6879aa5d51218f0863c7e1fb60"
+  },
+  "release": "0.67.17"
+}

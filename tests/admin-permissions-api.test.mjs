@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const dir=await mkdtemp(join(tmpdir(),'vag-admin-permissions-'));
 try{
- const names=['request-security','admin-permissions','admin-access','password-auth','legacy-ledger','packaging','opening-stock','paid-stock','paid-stock-costs','paid-stock-draft','paid-stock-store','paid-stock-save-recovery','draft-stock','stock-advances','stock-sources','invoice-duplicates','working-ledger','sale-actor','ledger'];
+ const names=['request-security','admin-permissions','admin-access','password-auth','document-number','legacy-ledger','packaging','opening-stock','paid-stock','paid-stock-costs','paid-stock-draft','paid-stock-store','paid-stock-save-recovery','draft-stock','stock-advances','stock-sources','invoice-duplicates','working-ledger','sale-actor','ledger'];
  for(const name of names){const code=await readFile(new URL('../lib/'+name+'.ts',import.meta.url),'utf8');await writeFile(join(dir,name+'.mjs'),stripTypeScriptTypes(code).replace(/from '\.\/([^']+)'/g,"from './$1.mjs'"));}
  const auth=await import(pathToFileURL(join(dir,'password-auth.mjs'))),ledger=await import(pathToFileURL(join(dir,'ledger.mjs'))),contract=await import(pathToFileURL(join(dir,'admin-permissions.mjs')));
  class Database{

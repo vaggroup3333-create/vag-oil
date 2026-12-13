@@ -1,3 +1,4 @@
+import {nextDocumentNumber} from './document-number';
 import type {SaleActor} from './sale-actor';
 import {finishAdvanceAction,advanceGuard,advanceReceiptReason,receiptAverage,physicalSplit} from './stock-advances';
 import type {StockAdvance} from './stock-advances';
@@ -22,6 +23,17 @@ export type Payment={id:string,date:string,amount:number,account:string,kind:str
 export type State={stockAdvances?:StockAdvance[],cashierIncomingStock?:Record<string,StockSplit>,stockSources?:StockSources,stockSourceNotes?:{id:string,date:string,productId:string,qty:number,paid:number,credit:number,actor:string}[],paidStockDrafts?:PaidStockDraft[],packageLots?:PackLot[],categories?:string[],products:Product[],entries:Entry[],parties:Party[],services:{id:string,name:string,price:number}[],accounts:{id:string,name:string}[],payments:Payment[],shifts:{id:string,opened:string,closed?:string,expected?:number,actual?:number,note?:string}[],settings:{name:string},schema:number;priceHistory?:{id:string,date:string,productId:string,oldRetail:number,retail:number,oldWholesale:number,wholesale:number,source:string}[]};
 export const round=(x:number)=>Math.round((x+Number.EPSILON)*100)/100+0;
 const qround=(x:number)=>Math.round(x*1000)/1000;
+/** Preserve existing codes and allocate above all saved decimal product codes.
+ * Removing a middle card must not reuse the code of the last saved product. */
+function nextProductCode(products:ReadonlyArray<Pick<Product,'code'>>):string{
+ let maximum=BigInt(100000)+BigInt(products.length);
+ for(const product of products){
+  const value=String(product.code??'').trim();
+  if(!/^\d+$/.test(value))continue;
+  const numeric=BigInt(value);if(numeric>maximum)maximum=numeric;
+ }
+ return String(maximum+BigInt(1));
+}
 export function normalize(raw:any):State{
  const s=structuredClone(raw);s.parties??=[];s.services??=[];s.accounts??=[{id:'cash',name:'Наличная касса'},{id:'city',name:'Душанбе Сити'},{id:'alif',name:'Алиф Моби'}];s.shifts??=[];s.priceHistory??=[];s.settings??={name:'VAG Oil'};
  s.products=s.products.map((p:any,i:number)=>({code:String(100001+i),article:'',barcode:'',wholesale:p.price,location:'',min:5,favorite:false,wholeOnly:p.unit==='шт',...p}));
@@ -208,7 +220,7 @@ export function apply(raw:State,a:any,context:ApplyContext={}):State{
 }
 function applyCore(raw:State,a:any,context:ApplyContext={}):State{
  const s=normalize(raw),now=context.now||new Date().toISOString(),id=context.id||crypto.randomUUID(),date=eventDate(a.date,now);
- const doc=()=>({id,number:context.number||String(s.entries.length+1).padStart(6,'0'),date,createdAt:now,type:a.type,status:'posted',party:str(a.party),lines:[],total:0,paid:0,credit:0,cost:0,service:0,discount:0,note:str(a.note),...(context.cashier&&['sale','return'].includes(a.type)?{cashier:{...context.cashier}}:{})} as Entry);
+ const doc=()=>({id,number:context.number||nextDocumentNumber(s.entries),date,createdAt:now,type:a.type,status:'posted',party:str(a.party),lines:[],total:0,paid:0,credit:0,cost:0,service:0,discount:0,note:str(a.note),...(context.cashier&&['sale','return'].includes(a.type)?{cashier:{...context.cashier}}:{})} as Entry);
  const account=(v:any)=>{if(!s.accounts.some(p=>p.id===v))throw Error('Выберите кассу');return v;};
  const cash=(amount:number,kind:string,party:string,target?:string,acc=a.account,note=str(a.note))=>{if(!amount)return;account(acc);s.payments.push({id:crypto.randomUUID(),date,amount:round(amount),account:acc,kind,party,target,note,...(kind==='payout'?{operationId:id}:{})});};
  if(['paid_stock_title','paid_stock_draft_new','paid_stock_draft_save','paid_stock_draft_delete','paid_stock_draft_post'].includes(a.type))return applyPaidStockDraft(s,a,context);
@@ -222,7 +234,7 @@ function applyCore(raw:State,a:any,context:ApplyContext={}):State{
  if(a.type==='product'){
  const old=s.products.find(p=>p.id===a.id);const barcode=str(a.barcode),qrCode=String(a.qrCode===undefined?old?.qrCode||'':a.qrCode??'').trim();if(qrCode.length>300)throw Error('QR-код слишком длинный: максимум 300 символов');if(barcode&&s.products.some(p=>p.id!==a.id&&(p.barcode===barcode||p.qrCode===barcode)))throw Error('Этот штрихкод уже используется у другого товара');if(qrCode&&s.products.some(p=>p.id!==a.id&&(p.qrCode===qrCode||p.barcode===qrCode)))throw Error('Этот QR-код уже используется у другого товара');
  const unit=a.unit===undefined?(old?.unit||'шт'):a.unit;if(!['л','шт'].includes(unit))throw Error('Выберите единицу учёта');if(old&&unit!==old.unit){const reason=productUnitChangeReason(s,old.id);if(reason)throw Error(reason);}
- const p={...old,id:old?.id||id,code:old?.code||String(100001+s.products.length),name:str(a.name,true),article:str(a.article),barcode,qrCode,category:str(a.category,true),unit,qty:old?.qty||0,cost:old?.cost||0,price:round(num(a.price)),wholesale:round(num(a.wholesale??a.price)),location:str(a.location),min:num(a.min??5),favorite:old?.favorite||false,wholeOnly:typeof a.wholeOnly==='boolean'?a.wholeOnly:old?.wholeOnly??(a.unit==='шт'),imageKey:a.imageKey===undefined?old?.imageKey:String(a.imageKey||'')};if((s.packageLots||[]).some(l=>l.productId===p.id)&&(p.unit!=='л'||p.wholeOnly))throw Error('Для учёта упаковок сохраните дробный учёт в литрах');if(p.wholeOnly&&!Number.isInteger(p.qty))throw Error('У товара дробный остаток: штучный режим пока включить нельзя');if(p.imageKey&&!/^[a-f0-9-]{36}\.(jpg|png|webp|gif)$/.test(p.imageKey))throw Error('Неверная ссылка на фото');if(old&&(old.price!==p.price||old.wholesale!==p.wholesale))s.priceHistory!.push({id:crypto.randomUUID(),date:now,productId:p.id,oldRetail:old.price,retail:p.price,oldWholesale:old.wholesale,wholesale:p.wholesale,source:'Карточка товара'});if(old&&unit!==old.unit)for(const e of s.entries){if(e.status==='draft'||(e.status==='deleted'&&e.deletedStatus==='draft'))for(const l of e.lines)if(l.id===old.id&&l.kind!=='service')l.unit=unit;}if(a.initialPurchase&&(old||p.unit!=='л'))throw Error('Приход из карточки доступен только для нового литрового товара');if(old)s.products[s.products.indexOf(old)]=p;else s.products.push(p);return a.initialPurchase?saveInitialPurchase(s,p,a.initialPurchase,now):s;
+ const p={...old,id:old?.id||id,code:old?.code||nextProductCode(s.products),name:str(a.name,true),article:str(a.article),barcode,qrCode,category:str(a.category,true),unit,qty:old?.qty||0,cost:old?.cost||0,price:round(num(a.price)),wholesale:round(num(a.wholesale??a.price)),location:str(a.location),min:num(a.min??5),favorite:old?.favorite||false,wholeOnly:typeof a.wholeOnly==='boolean'?a.wholeOnly:old?.wholeOnly??(a.unit==='шт'),imageKey:a.imageKey===undefined?old?.imageKey:String(a.imageKey||'')};if((s.packageLots||[]).some(l=>l.productId===p.id)&&(p.unit!=='л'||p.wholeOnly))throw Error('Для учёта упаковок сохраните дробный учёт в литрах');if(p.wholeOnly&&!Number.isInteger(p.qty))throw Error('У товара дробный остаток: штучный режим пока включить нельзя');if(p.imageKey&&!/^[a-f0-9-]{36}\.(jpg|png|webp|gif)$/.test(p.imageKey))throw Error('Неверная ссылка на фото');if(old&&(old.price!==p.price||old.wholesale!==p.wholesale))s.priceHistory!.push({id:crypto.randomUUID(),date:now,productId:p.id,oldRetail:old.price,retail:p.price,oldWholesale:old.wholesale,wholesale:p.wholesale,source:'Карточка товара'});if(old&&unit!==old.unit)for(const e of s.entries){if(e.status==='draft'||(e.status==='deleted'&&e.deletedStatus==='draft'))for(const l of e.lines)if(l.id===old.id&&l.kind!=='service')l.unit=unit;}if(a.initialPurchase&&(old||p.unit!=='л'))throw Error('Приход из карточки доступен только для нового литрового товара');if(old)s.products[s.products.indexOf(old)]=p;else s.products.push(p);return a.initialPurchase?saveInitialPurchase(s,p,a.initialPurchase,now):s;
  }
  if(a.type==='shift_open'){if(s.shifts.some(x=>!x.closed))throw Error('Смена уже открыта');s.shifts.push({id,opened:now,note:str(a.note)});return s;}
  if(a.type==='shift_close'){const shift=s.shifts.find(x=>!x.closed);if(!shift)throw Error('Нет открытой смены');shift.closed=now;shift.expected=balance(s,'cash');shift.actual=round(num(a.actual));shift.note=str(a.note);return s;}

@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 import ts from 'typescript';
 const dir=await mkdtemp(join(tmpdir(),'offline-cashier-'));
 try{
- const names=['packaging','legacy-ledger','opening-stock','paid-stock','paid-stock-costs','paid-stock-draft','draft-stock','stock-advances','stock-sources','invoice-duplicates','ledger','request-security','admin-permissions','admin-access','password-auth','working-ledger','sale-actor','cashier-protocol','cashier-server','cashier-sync'];
+ const names=['packaging','document-number','legacy-ledger','opening-stock','paid-stock','paid-stock-costs','paid-stock-draft','draft-stock','stock-advances','stock-sources','invoice-duplicates','ledger','request-security','admin-permissions','admin-access','password-auth','working-ledger','sale-actor','cashier-protocol','cashier-server','cashier-sync'];
  for(const name of names){let source=await readFile(new URL('../lib/'+name+'.ts',import.meta.url),'utf8');let output=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;for(const dependency of names)output=output.replaceAll("'./"+dependency+"'","'./"+dependency+".mjs'");await writeFile(join(dir,name+'.mjs'),output)}
  const {initial,apply,balance,totals}=await import(pathToFileURL(join(dir,'ledger.mjs')));
  const {cashierProjection,enqueueCashier,localCashierState,refreshAfterReset}=await import(pathToFileURL(join(dir,'cashier-protocol.mjs')));

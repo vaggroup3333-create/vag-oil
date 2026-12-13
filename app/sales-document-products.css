@@ -1,0 +1,8 @@
+.salesDocumentProducts{width:min(22rem,65vw);min-width:12rem;white-space:normal;color:var(--ink,#364451);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.salesDocumentProducts ul{list-style:none;margin:0;padding:0}
+.salesDocumentProducts li+li{margin-top:6px}
+.salesDocumentProducts ul+ul:not([hidden]){margin-top:6px}
+.salesDocumentProducts .salesDocumentProductsToggle{min-height:44px;min-width:44px;margin-top:8px;padding:8px 12px;color:#155558;font-size:14px;white-space:normal;text-align:left}
+.salesDocumentProductsEmpty{white-space:normal;color:#61717d}
+@media(max-width:550px){.salesDocumentProducts{width:52vw;min-width:10rem;max-width:20rem}}
+@media print{.salesDocumentProducts ul[hidden]{display:block!important;margin-top:6px}.salesDocumentProducts .salesDocumentProductsToggle{display:none!important}}
