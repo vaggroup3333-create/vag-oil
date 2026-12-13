@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 
 const dir=await mkdtemp(join(tmpdir(),'vag-admin-access-'));
 try {
- for(const name of ['request-security','password-auth','legacy-ledger','packaging','opening-stock','paid-stock','paid-stock-costs','paid-stock-draft','paid-stock-store','paid-stock-save-recovery','draft-stock','stock-advances','stock-sources','invoice-duplicates','working-ledger','sale-actor','ledger']) {
+ for(const name of ['request-security','admin-permissions','admin-access','password-auth','legacy-ledger','packaging','opening-stock','paid-stock','paid-stock-costs','paid-stock-draft','paid-stock-store','paid-stock-save-recovery','draft-stock','stock-advances','stock-sources','invoice-duplicates','working-ledger','sale-actor','ledger']) {
   const source=await readFile(new URL('../lib/'+name+'.ts',import.meta.url),'utf8');
   const js=stripTypeScriptTypes(source).replace(/from '\.\/([^']+)'/g,"from './$1.mjs'");
   await writeFile(join(dir,name+'.mjs'),js);

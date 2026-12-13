@@ -40,6 +40,7 @@ try{
  const imports="import {inventoryValue,pendingStockCount} from './draft-stock.mjs';import {posted,debt,round,balance,totals} from './ledger.mjs';import {localDay,productSales,partyStatement,documentPayments,stockMovement} from './reporting.mjs';import * as monthly from './monthly-report.mjs';";
  const wrapper=imports+factory+`export function render(s,view,options={}){
   const from=options.from||'',to=options.to||'',query=options.query||'',partyFilter=options.partyFilter||'';
+  const userRole=options.role||'director',can=permission=>userRole==='director'||(options.permissions||[]).includes(permission),canOpen=kind=>can(kind==='party'?'parties.edit':'products.edit');
   const match=v=>v.toLowerCase().includes(query.toLowerCase());
   const inRange=d=>(!from||localDay(d)>=from)&&(!to||localDay(d)<=to);
   const products=s.products.filter(p=>match([p.name,p.code,p.article].join(' ')));
@@ -56,6 +57,8 @@ try{
  const {render}=await import(pathToFileURL(join(dir,'main.mjs')));
  const views=['Продажа по чекам','Наш долг поставщикам','Должники','Выписка контрагентов','Выписка клиентов','Движение кассы','Остатки товаров','Движение товаров','Прибыль по дням','Прибыль по товарам','Продажа по товарам'];
  for(const view of views){validate(render(s,view));console.log('PASS render '+view)}
+ const adminChecks=nodes(render(s,'Продажа по чекам',{role:'administrator',permissions:['finances.view']}));
+ assert.ok(!adminChecks.some(n=>n.type==='button'&&n.children.includes('Оплатить')),'financial read permission never shows payment control');
  const sales=nodes(render(s,'Продажа по товарам',{query:'333'})).find(n=>n.type==='table');
  assert.deepEqual(sales.props.heads,['Наименование','Продано','Возвращено','Количество за вычетом возвратов','Выручка после скидок и возвратов']);
  assert.deepEqual(sales.props.rows[0].cells,['Test filter','2','1','1','25']);

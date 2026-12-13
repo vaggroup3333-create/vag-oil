@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 import ts from 'typescript';
 const dir=await mkdtemp(join(tmpdir(),'offline-cashier-'));
 try{
- const names=['packaging','legacy-ledger','opening-stock','paid-stock','paid-stock-costs','paid-stock-draft','draft-stock','stock-advances','stock-sources','invoice-duplicates','ledger','request-security','password-auth','working-ledger','cashier-protocol','cashier-server','cashier-sync'];
+ const names=['packaging','legacy-ledger','opening-stock','paid-stock','paid-stock-costs','paid-stock-draft','draft-stock','stock-advances','stock-sources','invoice-duplicates','ledger','request-security','admin-permissions','admin-access','password-auth','working-ledger','sale-actor','cashier-protocol','cashier-server','cashier-sync'];
  for(const name of names){let source=await readFile(new URL('../lib/'+name+'.ts',import.meta.url),'utf8');let output=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;for(const dependency of names)output=output.replaceAll("'./"+dependency+"'","'./"+dependency+".mjs'");await writeFile(join(dir,name+'.mjs'),output)}
  const {initial,apply,balance,totals}=await import(pathToFileURL(join(dir,'ledger.mjs')));
  const {cashierProjection,enqueueCashier,localCashierState,refreshAfterReset}=await import(pathToFileURL(join(dir,'cashier-protocol.mjs')));
@@ -25,8 +25,9 @@ try{
  server=apply(server,{type:'purchase',partyId:supplier,lines:[{id:product,qty:10,price:10}],paid:0});
  server.shifts.push({id:'closed-shift',opened:new Date(Date.now()-7200000).toISOString(),closed:new Date(Date.now()-1800000).toISOString(),expected:0,actual:60});
  db.sql.prepare('INSERT INTO ledgers VALUES(?,?,?)').run('owner:live',JSON.stringify(server),1);
- const get=()=>cashierStore(new Request('https://test.invalid/api/cashier?mode=live'),db,'owner');
- const post=operation=>cashierStore(new Request('https://test.invalid/api/cashier?mode=live',{method:'POST',headers:{host:'test.invalid',origin:'https://test.invalid','content-type':'application/json'},body:JSON.stringify({operation})}),db,'owner');
+ const fixturePrincipal={owner:'owner',role:'director',login:'owner',userId:'director',name:'Test director'};
+ const get=()=>cashierStore(new Request('https://test.invalid/api/cashier?mode=live'),db,'owner',fixturePrincipal);
+ const post=operation=>cashierStore(new Request('https://test.invalid/api/cashier?mode=live',{method:'POST',headers:{host:'test.invalid',origin:'https://test.invalid','content-type':'application/json'},body:JSON.stringify({operation})}),db,'owner',fixturePrincipal);
  const snapshot=await (await get()).json();assert.equal(snapshot.data.products[0].cost,0);assert.equal(snapshot.data.parties.some(p=>p.kind==='supplier'),false);assert.equal(snapshot.data.entries.some(e=>e.type==='purchase'),false);assert.equal(snapshot.data.payments.length,0);
  let stored=JSON.stringify({base:snapshot.data,version:snapshot.version,pending:[],lastSync:''});
  const store={read:async()=>JSON.parse(stored),update:async fn=>{const next=fn(JSON.parse(stored));stored=JSON.stringify(next);return JSON.parse(stored)}};

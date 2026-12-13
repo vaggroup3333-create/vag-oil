@@ -79,7 +79,7 @@ input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0
 @media print{.invoiceScroll{display:none}}
 
 /* Keep finance dashboards out of the administrator view. */
-.administrator .directorCashLink,.administrator .herostats,.administrator .directorQuick,.administrator .sectiontitle:has(+ .metrics),.administrator .metrics,.administrator .charts,.administrator .directorPeriods{display:none!important}
+.administrator .directorCashLink,.administrator .directorQuick,.administratorNoFinance .herostats,.administratorNoFinance .sectiontitle:has(+ .metrics),.administratorNoFinance .metrics,.administratorNoFinance .charts,.administratorNoFinance .directorPeriods{display:none!important}
 
 .administrator .paysection{display:none!important}
 

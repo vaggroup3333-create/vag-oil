@@ -10,7 +10,11 @@ try{
  let source=await readFile(new URL('../lib/password-auth.ts',import.meta.url),'utf8');
  const security=await readFile(new URL('../lib/request-security.ts',import.meta.url),'utf8');
  await writeFile(join(dir,'request-security.mjs'),ts.transpileModule(security,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText);
- source=source.replace("from './request-security'","from './request-security.mjs'");
+ for(const name of ['admin-permissions','admin-access']){
+  const code=(await readFile(new URL('../lib/'+name+'.ts',import.meta.url),'utf8')).replace(/from '\.\/([^']+)'/g,"from './$1.mjs'");
+  await writeFile(join(dir,name+'.mjs'),ts.transpileModule(code,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText);
+ }
+ source=source.replace(/from '\.\/([^']+)'/g,"from './$1.mjs'");
  await writeFile(join(dir,'auth.mjs'),ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText);
  const {authenticate,passwordHash,ledgerOwner,digest,sessionToken}=await import(pathToFileURL(join(dir,'auth.mjs')));
  class Database{sql=new DatabaseSync(':memory:');prepare(query){const db=this;return {args:[],bind(...args){this.args=args;return this},async first(){return db.sql.prepare(query).get(...this.args)||null},async run(){const r=db.sql.prepare(query).run(...this.args);return {meta:{changes:Number(r.changes)},success:true}}}}async batch(statements){this.sql.exec('BEGIN');try{const results=[];for(const s of statements)results.push(await s.run());this.sql.exec('COMMIT');return results}catch(e){this.sql.exec('ROLLBACK');throw e}}}
